@@ -89,6 +89,30 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Nix for the pinned Aeneas toolchain
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            extra-substituters = https://hacl.cachix.org
+            extra-trusted-public-keys = hacl.cachix.org-1:FzsZ2xsByOwKwIWNPII7yMOelJNDZ12mDAj3d1eGX0c=
+      - name: Build pinned Aeneas and its pinned Charon dependency
+        run: nix build -L github:AeneasVerif/aeneas/2e3d4488280bb8a95411db81019a7854a784861f#aeneas
+      - name: Regenerate the Lean translation from the Rust core
+        run: |
+          aeneas_path="$(readlink -f result)"
+          export AENEAS_DIR="$RUNNER_TEMP/aeneas-runtime"
+          mkdir -p "$AENEAS_DIR/bin" "$AENEAS_DIR/charon/bin"
+          ln -s "$aeneas_path/bin/aeneas" "$AENEAS_DIR/bin/aeneas"
+          ln -s "$aeneas_path/bin/charon" "$AENEAS_DIR/charon/bin/charon"
+          ./refinement/run_extraction.sh
+      - name: Upload generated Aeneas translation
+        uses: actions/upload-artifact@v4
+        with:
+          name: sirm-keys-core-aeneas-translation
+          path: refinement/generated/SirmKeysCore.lean
+          if-no-files-found: error
+          retention-days: 7
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: refinement/lean
