@@ -278,3 +278,18 @@ The arbiter operation `resolve(id, to_beneficiary)` is part of the Rust machine 
 ## Lean replay of the Python traces
 
 `replay/ReplayTraces.lean` replays `integrated_trace_v0.json` and `integrated_resolve_trace_v0.json` (52,953 requests) through the Lean pipeline and compares outcome class, authorization-denial reason and final core state; expected last line `LEAN_REPLAY requests=52953 mismatches=0`. Run: `lake env lean --run replay/ReplayTraces.lean engineering/ledger_core/results/integrated_trace_v0.json engineering/ledger_core/results/integrated_resolve_trace_v0.json`. It also runs in CI. Differential evidence over fixed traces, not a refinement proof; it found the self-transfer gap described in the development journal.
+
+
+## Independent ARITHION financial arithmetic audit
+
+The Rust assurance job checks out ARITHION v0.2.1 at the immutable commit `57f6454d4caecd32f795beae703561c881d8bdf8` and runs `scripts/arithion_finance_verify.py` after regenerating the committed Python reference traces.
+
+The script creates closed Q-equality v0.2 proof objects for:
+
+- every final migration episode, checking the exact cumulative source/target/dust equation and separately checking `dust < denominator`;
+- every accepted fee operation, checking `net + fee = gross`;
+- the selected founder-rate identity and the documented genesis allocation reconciliation.
+
+Every certificate is checked by both the ARITHION primary proof-object loader and the independent Fraction-based verifier. Both must return an unconditional result with matching SHA-256 proof-object digests.
+
+This is a concrete arithmetic cross-check of the committed trace values. It does not prove Rust-to-Lean refinement, general transaction correctness, inequalities in the ARITHION kernel, authorization, signatures, hashing, persistence, concurrency, or production security. Lean remains normative; Rust remains the reference execution implementation. Full scope and limitations: [ARITHION integration](ARITHION_INTEGRATION.md).
