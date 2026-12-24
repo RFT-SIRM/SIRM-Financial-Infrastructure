@@ -293,3 +293,14 @@ The script creates closed Q-equality v0.2 proof objects for:
 Every certificate is checked by both the ARITHION primary proof-object loader and the independent Fraction-based verifier. Both must return an unconditional result with matching SHA-256 proof-object digests.
 
 This is a concrete arithmetic cross-check of the committed trace values. It does not prove Rust-to-Lean refinement, general transaction correctness, inequalities in the ARITHION kernel, authorization, signatures, hashing, persistence, concurrency, or production security. Lean remains normative; Rust remains the reference execution implementation. Full scope and limitations: [ARITHION integration](ARITHION_INTEGRATION.md).
+
+The ARITHION audit also checks the final snapshots of both integrated-machine
+traces (52,953 requests across 702 episodes): for each asset, minted supply
+equals burned plus outstanding supply, the holder balances sum to outstanding
+supply, and the pending escrow liability equals the designated vault balance.
+For each episode it checks the cumulative migration equation and separately
+checks the residual bound. This adds 2,808 supply, 1,404 escrow-backing, and
+702 integrated-migration certificates. The resulting audit contains 8,715
+certificates, each accepted by both verifier paths. These are final-state
+arithmetic checks; Lean replay and Rust differential tests remain responsible
+for the per-request trace checks.

@@ -37,6 +37,35 @@ The script requires both results to be unconditional and their proof-object dige
 
 For migration, the strict inequality `dust < denominator` is checked separately as an integer condition. ARITHION's current Q-equality kernel does not prove inequalities, quotient/remainder semantics, or the Rust implementation's refinement. The Lean theorem and existing Rust/Python differential checks remain responsible for those claims.
 
+## Integrated machine checkpoint verification
+
+The same CI audit now reads both committed integrated-machine traces:
+
+- `engineering/ledger_core/results/integrated_trace_v0.json`;
+- `engineering/ledger_core/results/integrated_resolve_trace_v0.json`.
+
+Together they contain 702 final machine snapshots and 52,953 requests. For every final snapshot and every asset, ARITHION independently checks the exact equalities:
+
+- `minted = burned + outstanding`;
+- `sum(account balances) = outstanding`;
+- `sum(pending escrow amounts) = designated vault balance`.
+
+For every snapshot it also checks the cumulative migration identity
+`total_source × numerator = total_target × denominator + dust`. The strict
+`dust < denominator` condition is checked separately as an exact integer
+comparison because the current ARITHION Q-equality kernel does not prove
+inequalities.
+
+On the current committed corpus this adds 2,808 supply certificates, 1,404
+escrow-backing certificates, and 702 integrated-migration certificates.
+Together with the original migration, fee, and genesis checks, the audit
+verifies 8,715 certificates through both verifier paths (17,430 acceptances).
+
+These ARITHION checks are against final snapshots, not a proof of every
+individual transition. The existing Lean replay and Rust differential tests
+remain the per-request checks for their fixed traces. No runtime financial
+logic, ledger format, or authority boundary is changed by this stage.
+
 ## Why this is the right first integration
 
 - It adds an independent implementation of exact arithmetic checking without moving financial authority out of Lean.

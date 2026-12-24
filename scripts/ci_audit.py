@@ -374,6 +374,23 @@ def docs_and_ci_topology():
          "financial certificates are not checked by both ARITHION verifier paths")
     need("## Independent ARITHION financial arithmetic audit" in testing,
          "TESTING.md does not document the independent ARITHION audit")
+    need("## Integrated machine checkpoint verification" in arithion_doc,
+         "ARITHION integration record omits the integrated checkpoint audit")
+    need("def verify_integrated_snapshots(" in arithion_script and
+         "integrated_trace_v0.json" in arithion_script and
+         "integrated_resolve_trace_v0.json" in arithion_script,
+         "ARITHION verifier does not inspect both integrated-machine traces")
+    for output in (
+        "INTEGRATED_EPISODES=",
+        "SUPPLY_CERTIFICATES=",
+        "ESCROW_BACKING_CERTIFICATES=",
+        "INTEGRATED_MIGRATION_CERTIFICATES=",
+        "TOTAL_CERTIFICATES=",
+    ):
+        need(output in arithion_script,
+             f"ARITHION verifier does not report {output}")
+    need("re.fullmatch" in arithion_script,
+         "ARITHION verifier must reject non-canonical or non-integer amount encodings")
 
     need("SIRM.EscrowDisputes" in umbrella and "SIRM.EscrowDisputes" in readme,
          "escrow dispute-freeze module is not integrated/documented")
