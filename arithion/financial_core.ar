@@ -1,0 +1,65 @@
+module sirm.financial;
+
+# Exact financial identities over canonical integer amounts represented as Rat.
+# Division, remainder, inequalities and bounded-integer checks remain explicit
+# conditions in the surrounding reference and formal financial models.
+
+fn increase_identity(before: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda increment: Rat => lambda after: Rat => (before + increment) == after;
+
+fn decrease_identity(after: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda decrement: Rat => lambda before: Rat => (after + decrement) == before;
+
+fn transfer_pair_identity(before_source: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Bool))) =
+  lambda before_destination: Rat =>
+    lambda after_source: Rat =>
+      lambda after_destination: Rat =>
+        (before_source + before_destination) == (after_source + after_destination);
+
+fn journal_balance_identity(debit: Rat) -> Fn(Rat, Bool) =
+  lambda credit: Rat => (debit + credit) == 0;
+
+fn fee_identity(net: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda fee: Rat => lambda gross: Rat => (net + fee) == gross;
+
+fn supply_identity(minted: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda burned: Rat => lambda outstanding: Rat => (burned + outstanding) == minted;
+
+fn holders4_identity(holder0: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Fn(Rat, Bool)))) =
+  lambda holder1: Rat =>
+    lambda holder2: Rat =>
+      lambda holder3: Rat =>
+        lambda outstanding: Rat =>
+          (((holder0 + holder1) + holder2) + holder3) == outstanding;
+
+fn migration_identity(source: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Fn(Rat, Bool)))) =
+  lambda numerator: Rat =>
+    lambda target: Rat =>
+      lambda denominator: Rat =>
+        lambda dust: Rat =>
+          (source * numerator) == ((target * denominator) + dust);
+
+fn migration_step_identity(old_dust: Rat) ->
+  Fn(Rat, Fn(Rat, Fn(Rat, Fn(Rat, Fn(Rat, Bool))))) =
+  lambda amount: Rat =>
+    lambda numerator: Rat =>
+      lambda released: Rat =>
+        lambda denominator: Rat =>
+          lambda next_dust: Rat =>
+            (old_dust + (amount * numerator)) == ((released * denominator) + next_dust);
+
+fn genesis_identity(total: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Fn(Rat, Bool)))) =
+  lambda rate: Rat =>
+    lambda founder: Rat =>
+      lambda scale: Rat =>
+        lambda remainder: Rat =>
+          (total * rate) == ((founder * scale) + remainder);
+
+fn genesis_pool_identity(total: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda founder: Rat => lambda unallocated: Rat => (founder + unallocated) == total;
+
+fn vault3_identity(pending0: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Bool))) =
+  lambda pending1: Rat =>
+    lambda pending2: Rat =>
+      lambda vault_balance: Rat =>
+        ((pending0 + pending1) + pending2) == vault_balance;

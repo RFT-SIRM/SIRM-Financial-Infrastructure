@@ -165,6 +165,8 @@ def docs_and_ci_topology():
     readme = load("README.md")
     testing = load("docs/TESTING.md")
     formal = load("docs/FORMALIZATION_STATUS.md")
+    arithion_doc = load("docs/ARITHION_INTEGRATION.md")
+    arithion_script = load("scripts/arithion_finance_verify.py")
     security = load("docs/SECURITY_MODEL.md")
     replay = load("SIRM/ReplayProtectedAssetMigration.lean")
     fees = load("SIRM/FeeAccounting.lean")
@@ -362,6 +364,66 @@ def docs_and_ci_topology():
              f"SIRMTests.lean missing escrow time-lock regression {theorem}")
     need("## Escrow expiry and time-lock regressions" in testing,
          "TESTING.md does not document escrow expiry and time-lock regressions")
+    need("docs/ARITHION_INTEGRATION.md" in readme,
+         "README does not link the ARITHION integration boundary")
+    arithion_revision = "57f6454d4caecd32f795beae703561c881d8bdf8"
+    need(arithion_revision in arithion_doc and arithion_revision in arithion_script,
+         "ARITHION release revision is not pinned in the integration record and verifier")
+    need("independent.verify_proof_bytes(payload)" in arithion_script and
+         "loads_proof(payload)" in arithion_script,
+         "financial certificates are not checked by both ARITHION verifier paths")
+    need("## Independent ARITHION financial arithmetic audit" in testing,
+         "TESTING.md does not document the independent ARITHION audit")
+    need("## Integrated machine checkpoint verification" in arithion_doc,
+         "ARITHION integration record omits the integrated checkpoint audit")
+    need("def verify_integrated_snapshots(" in arithion_script and
+         "integrated_trace_v0.json" in arithion_script and
+         "integrated_resolve_trace_v0.json" in arithion_script,
+         "ARITHION verifier does not inspect both integrated-machine traces")
+    for output in (
+        "INTEGRATED_EPISODES=",
+        "SUPPLY_CERTIFICATES=",
+        "ESCROW_BACKING_CERTIFICATES=",
+        "INTEGRATED_MIGRATION_CERTIFICATES=",
+        "TOTAL_CERTIFICATES=",
+    ):
+        need(output in arithion_script,
+             f"ARITHION verifier does not report {output}")
+    need("re.fullmatch" in arithion_script,
+         "ARITHION verifier must reject non-canonical or non-integer amount encodings")
+    arithion_source = load("arithion/financial_core.ar")
+    need("from arithion.language import compile_sources, evaluate_program" in arithion_script and
+         "ApplyFunction" in arithion_script and "evaluate_term(" in arithion_script,
+         "financial audit does not compile and execute typed source-language formulas")
+    need("class TypedFinancialArithmetic" in arithion_script and
+         "SOURCE_LANGUAGE_CALLS=" in arithion_script,
+         "typed source-language execution is not reported")
+    need("def verify_ledger_operations" in arithion_script and
+         "def verify_escrow_corpora" in arithion_script,
+         "operation-level ledger or escrow replay is absent")
+    need("NEGATIVE_CONTROLS_REJECTED=" in arithion_script and
+         "typed.negative_controls()" in arithion_script,
+         "ARITHION source formulas lack negative controls")
+    need("journal_balance_identity" in arithion_script and
+         "typed.check_signed" in arithion_script,
+         "signed double-entry transfer checks are absent")
+    need("def signed_integer(" in arithion_script and
+         "next_time = signed_integer(" in arithion_script and
+         "NEGATIVE_TIME_REJECTIONS=" in arithion_script,
+         "clock rollback trace inputs must be parsed as signed time values")
+    for declaration in (
+        "fn increase_identity", "fn decrease_identity", "fn transfer_pair_identity",
+        "fn journal_balance_identity", "fn fee_identity", "fn supply_identity",
+        "fn holders4_identity", "fn migration_identity", "fn migration_step_identity",
+        "fn genesis_identity", "fn vault3_identity",
+    ):
+        need(declaration in arithion_source,
+             f"ARITHION financial source module is missing {declaration}")
+    need("## ARITHION typed source-language financial formulas" in arithion_doc,
+         "ARITHION integration record omits typed source-language coverage")
+    need("ARITHION source-language execution" in testing,
+         "TESTING.md does not document typed source-language execution")
+
     need("SIRM.EscrowDisputes" in umbrella and "SIRM.EscrowDisputes" in readme,
          "escrow dispute-freeze module is not integrated/documented")
     for declaration in (
@@ -420,6 +482,13 @@ def docs_and_ci_topology():
          "SECURITY_MODEL.md does not distinguish the formal freeze from open dispute fairness/adjudication")
 
     workflow = load(".github/workflows/lean.yml")
+    need(arithion_revision in workflow and "repository: RFT-SIRM/ARITHION" in workflow and
+         "path: external/ARITHION" in workflow,
+         "CI does not check out the exact pinned ARITHION release")
+    need("python3 scripts/arithion_finance_verify.py" in workflow,
+         "CI does not run the ARITHION financial certificate audit")
+    need("scripts/arithion_finance_verify.py) continue;;" in workflow,
+         "generic Python-reference loop must run ARITHION only after installation and trace generation")
     ids = re.findall(r"(?m)^\s+- id:", workflow)
     need(len(ids) == 17, f"expected 17 static matrix jobs, found {len(ids)}")
     workflows = list((ROOT / ".github/workflows").glob("*.yml"))

@@ -278,3 +278,69 @@ The arbiter operation `resolve(id, to_beneficiary)` is part of the Rust machine 
 ## Lean replay of the Python traces
 
 `replay/ReplayTraces.lean` replays `integrated_trace_v0.json` and `integrated_resolve_trace_v0.json` (52,953 requests) through the Lean pipeline and compares outcome class, authorization-denial reason and final core state; expected last line `LEAN_REPLAY requests=52953 mismatches=0`. Run: `lake env lean --run replay/ReplayTraces.lean engineering/ledger_core/results/integrated_trace_v0.json engineering/ledger_core/results/integrated_resolve_trace_v0.json`. It also runs in CI. Differential evidence over fixed traces, not a refinement proof; it found the self-transfer gap described in the development journal.
+
+
+## Independent ARITHION financial arithmetic audit
+
+The Rust assurance job checks out ARITHION v0.2.1 at the immutable commit `57f6454d4caecd32f795beae703561c881d8bdf8` and runs `scripts/arithion_finance_verify.py` after regenerating the committed Python reference traces.
+
+The script creates closed Q-equality v0.2 proof objects for:
+
+- every final migration episode, checking the exact cumulative source/target/dust equation and separately checking `dust < denominator`;
+- every accepted fee operation, checking `net + fee = gross`;
+- the selected founder-rate identity and the documented genesis allocation reconciliation.
+
+Every certificate is checked by both the ARITHION primary proof-object loader and the independent Fraction-based verifier. Both must return an unconditional result with matching SHA-256 proof-object digests.
+
+This is a concrete arithmetic cross-check of the committed trace values. It does not prove Rust-to-Lean refinement, general transaction correctness, inequalities in the ARITHION kernel, authorization, signatures, hashing, persistence, concurrency, or production security. Lean remains normative; Rust remains the reference execution implementation. Full scope and limitations: [ARITHION integration](ARITHION_INTEGRATION.md).
+
+The ARITHION audit also checks the final snapshots of both integrated-machine
+traces (52,953 requests across 702 episodes): for each asset, minted supply
+equals burned plus outstanding supply, the holder balances sum to outstanding
+supply, and the pending escrow liability equals the designated vault balance.
+For each episode it checks the cumulative migration equation and separately
+checks the residual bound. This adds 2,808 supply, 1,404 escrow-backing, and
+702 integrated-migration certificates. The resulting audit contains 8,715
+certificates, each accepted by both verifier paths. These are final-state
+arithmetic checks; Lean replay and Rust differential tests remain responsible
+for the per-request trace checks.
+
+
+### ARITHION source-language execution
+
+The CI audit compiles arithion/financial_core.ar through the pinned ARITHION
+source compiler and executes its typed rational functions against committed
+financial values. It checks supply and holder reconciliation, fee
+decomposition, every accepted migration quotient/remainder step, genesis
+allocation, and the integrated-machine escrow reserve equation. The runner
+reports the number of typed source-language calls by formula.
+
+These executions are separate from the closed Q-equality proof objects:
+source execution uses the typed ARITHION evaluator; proof objects remain
+checked by both proof-object verifier paths. The current source grammar has
+no integer division, remainder, inequalities or u128 type, so those
+conditions remain checked by the existing reference, Lean and Rust tests.
+This is exact arithmetic cross-checking, not a production transaction
+runtime or a universal proof of the Python compiler/evaluator.
+
+
+### Operation-level ARITHION checks
+
+The CI verifier replays every operation in the 3,000-entry holder-ledger trace
+and the 4,000-entry fee trace. Each accepted debit/credit leg is evaluated by
+the typed ARITHION source functions for local balance change, pair conservation
+and signed journal balance. It also replays all 1,500 episodes of each
+standalone escrow, time-lock and dispute corpus, checking final balances,
+pending-vault backing, deadlines, phases and dispute filings. Eleven mutated
+identities must be rejected by the typed evaluator.
+
+These are finite checks of the committed reference corpora, not proofs of all
+possible transactions. The signed journal check covers the movements present
+in those traces; the generic Lean journal theorem remains separate from a
+production journal-posting implementation.
+
+
+Negative time is a deliberate rejection case, not malformed financial data.
+The time-lock and dispute traces contain 49 attempted advances to -1, each
+expected to return outcome `t`; the verifier parses the clock as signed while
+keeping balances, supplies, deadlines and amounts non-negative.

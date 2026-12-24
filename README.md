@@ -97,10 +97,12 @@ Transfer, issuance and burn share one expected nonce per principal; typed reques
 <td width="50%" valign="top">
 <p align="center"><img src="docs/assets/overview/formal-verification.svg" width="88" height="88" alt="Formal proof and independent audit checklist"/></p>
 <strong>8. Formal Verification &amp; PR Assurance</strong><br/>
-Lean builds the specification and theorem regressions; the pull-request gate runs 17 independent static audits.
+Lean builds the normative model; Rust is checked against reference traces; ARITHION independently verifies selected exact financial equalities in CI, alongside 17 static audits.
 </td>
 </tr>
 </table>
+
+See [ARITHION integration and its trust boundary](docs/ARITHION_INTEGRATION.md) for the pinned independent arithmetic audit.
 
 **Current boundary:** these cards describe the formal Lean model and its theorem regressions, not a deployed production service. The Rust reference implementation, production transaction processor, independent RFT Network, custody, reserves and institutional services remain future work with separate evidence gates.
 
