@@ -251,7 +251,7 @@ mod tests {
     }
 
     #[test]
-    fn wide_mul_matches_fixed_256_bit_vectors {
+    fn wide_mul_matches_fixed_256_bit_vectors() {
         let vectors = [
             (
                 0xffffffffffffffffffffffffffffffffu128,
