@@ -2,12 +2,12 @@
 
 **Verified baseline for this roadmap update:** `main` contains merge commit `82af287ff4d4747865a1fc760ce7c878faa81c36` (PR #141, 24 December 2026). The protected branch requires 20 checks: Lean, Rust, Refinement, and 17 static audits. PR #141 passed all 20 checks on its head before merge; the pinned ARITHION audit runs inside the Rust job.
 
-**Status rule:** [x] means the stated scope exists in the Lean model and passed the recorded CI gate. It does not mean a production implementation or external service exists.
+**Status rule:** [x] means the stated scope exists in the repository in the documented form and passed its stated CI/test gate. It does not mean the work is a production implementation or an external service exists.
 
 ## Phase 0 — formal development foundation
 - [x] Establish SIRM/RFT naming and repository boundaries.
 - [x] Pin Lean and Mathlib; configure the SIRM library and theorem-level test driver.
-- [x] Configure PR CI: one Lean job and 17 static audits.
+- [x] Configure PR CI: one Lean job, one Rust job, one Refinement job, and 17 static-audit jobs; all 20 checks are required on main.
 - [ ] Add a dedicated Lean linter driver.
 - [x] Add deterministic reference-machine regression and adversarial property tests; persistent node-runtime and crash/recovery tests remain open until a durable runtime exists.
 
@@ -33,12 +33,12 @@
 - [x] Multiple concurrent escrow IDs, aggregate per-asset pending liabilities, and exact reconciliation to the designated vault-holder balance and mapped GL subledger.
 - [x] Abstract escrow expiry/time locks: fixed per-ID deadlines, monotone discrete time, pre-deadline release/cancel guards, and a separately authorized post-deadline refund recorded as `expired`, preserving vault/GL/pool backing. Wall-clock binding and scheduler liveness remain open.
 
-### Merged in PR #24
+### Dispute lifecycle formalized
 - [x] First-stage escrow dispute intake/freeze (PR #24). An authorized claimant can flag a pending escrow before its deadline; release, voluntary cancellation, and timeout expiry are then blocked for that ID while funds remain in the pooled vault.
 - [x] Accounting-only dispute resolution: an explicit resolve grant selects payment to the beneficiary or depositor, consumes the filing, and pays the exact escrow amount from the vault once. This proves accounting behavior, not arbiter identity, evidence quality, fairness, or appeal rights.
 
 ### Still open
-- [ ] Dispute adjudication, evidence validation/provenance, outcome-specific beneficiary/refund settlement, appeals, and reversal policy.
+- [ ] Dispute adjudication policy, evidence validation/provenance, arbiter identity and qualification, criteria for selecting the beneficiary or depositor, appeals, and reversal policy.
 - [ ] External settlement evidence and finality, including the policy for reconciling external delivery with the internal escrow state.
 - [ ] Pending-pool and residual accounting beyond the migration-specific dust subledger.
 - [ ] Redemption obligations, liability accounts, reserve assumptions and supply caps.
@@ -95,6 +95,6 @@ No public token sale, customer deposits, real-money settlement or mainnet launch
 A network cannot repair an incomplete accounting model, and consensus cannot establish the correctness of an underspecified financial transition.
 
 
-Escrow formalization is layered: `EscrowAccounting` proves the single-record authorized lifecycle; `EscrowRegistry` adds concurrent, permanently allocated IDs; `EscrowPooledReserve` derives aggregate pending obligations by asset; `EscrowFinancialIntegration` proves those obligations equal the designated vault-holder balance and mapped GL subledger; `EscrowTimeLocks` adds discrete per-ID deadlines and timeout refunds; and `EscrowDisputes` adds a first-stage authorized dispute freeze. Dispute adjudication, evidence verification, appeals, outcome-specific settlement, external settlement finality, reversals and production persistence/idempotency remain open.
+Escrow formalization is layered: `EscrowAccounting` proves the single-record authorized lifecycle; `EscrowRegistry` adds concurrent, permanently allocated IDs; `EscrowPooledReserve` derives aggregate pending obligations by asset; `EscrowFinancialIntegration` proves those obligations equal the designated vault-holder balance and mapped GL subledger; `EscrowTimeLocks` adds discrete per-ID deadlines and timeout refunds; and `EscrowDisputes` adds a first-stage authorized dispute freeze. `IntegratedLedger.resolve` adds a grant-protected, accounting-only payout to the beneficiary or depositor. Arbiter identity, evidence verification, appeal and reversal policy, external settlement finality, and production persistence/idempotency remain open.
 - [x] Integrated state machine: one shared Rust reference ledger and request pipeline cover eleven operations, with Python reference traces, a concrete Lean ledger model (SIRM/IntegratedLedger.lean), generic Lean request-pipeline theorems, the u128 bounds layer, and CI replay of the committed integrated traces through Lean. Request encoding v2, signed request v3, and state commitment v6 cover resolve. This is substantial model and differential evidence, not an end-to-end Rust-to-Lean refinement proof; the machine-wide refinement remains open.
 - [ ] Post-quantum security architecture: a proposal exists (`docs/POST_QUANTUM_SECURITY_ARCHITECTURE.md`, `docs/PQ_DECISIONS_PROPOSED.md`), not adopted and not reviewed; no implementation. Phases P1 to P5 and their gates are listed there. P1 has started (Lean abstract models `SIRM/SignatureSuite.lean` and, for P2 key transitions, `SIRM/KeyRegistry.lean`, `SIRM/ThresholdAuth.lean` and `SIRM/RecoveryDelay.lean` and the generic `SIRM/AuthenticatedStep.lean` also exist; state commitment v1 adds the key and suite registries and a protocol header in Python and Rust, still a partial root; a Rust port of the key lifecycle, recovery delay and threshold models, checked differentially against Python, exists in `rust/sirm-codec/src/keys.rs`): signed request v1 (suite registry, ML-DSA-65, hybrid) is a Python-only proposal (`engineering/canonical_encoding/SPEC_signed_request_v1.md`). P3 evaluation recorded in `docs/PQ_RUST_LIBRARY_EVALUATION.md` (RustCrypto `ml-dsa` 0.1.2 and `aws-lc-rs` 1.19.0 both verify the frozen ML-DSA-65 vectors; verification only, no library chosen, no dependency added).
