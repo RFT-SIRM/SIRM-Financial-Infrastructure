@@ -177,3 +177,11 @@ remain in SIRM/Accounting.lean; the repository still does not expose a
 standalone production journal-posting engine or a journal event trace.
 Authorization, signatures, concurrency, persistence and the Rust/Lean
 refinement boundary remain separate concerns.
+
+
+Clock values are parsed separately from natural-number financial amounts. The
+standalone time-lock and dispute corpora deliberately include 49 attempts to
+advance the clock to -1; each carries the reference outcome `t` (not strictly
+forward). The verifier now preserves those signed inputs and counts the
+rejected negative-time attempts instead of treating them as malformed ledger
+amounts. No reference trace or state-machine rule is changed.

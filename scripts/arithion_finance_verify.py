@@ -171,6 +171,18 @@ def integer(value, label: str) -> int:
     return parsed
 
 
+def signed_integer(value, label: str) -> int:
+    """Parse a signed clock value; negative advances are valid test inputs that must be rejected."""
+    if type(value) is int:
+        return value
+    if isinstance(value, str) and re.fullmatch(r"(?:0|[1-9][0-9]*|-[1-9][0-9]*)", value):
+        try:
+            return int(value)
+        except ValueError as exc:
+            raise AssertionError(f"{label}: invalid signed integer string") from exc
+    raise AssertionError(f"{label}: expected a canonical signed integer, got {value!r}")
+
+
 def verify_ledger_operations(typed: TypedFinancialArithmetic) -> tuple[int, int]:
     """Replay every holder-ledger operation and check all balance transitions in ARITHION."""
     document = read_json(ROOT / "engineering/ledger_core/results/ledger_trace_v0.json")
@@ -542,13 +554,14 @@ def parse_balance_matrix(raw, accounts: int, assets: int, label: str) -> list[li
     return balances
 
 
-def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, int, int]:
+def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, int, int, int]:
     """Replay standalone escrow, time-lock and dispute traces through exact balance identities."""
     single = read_json(ROOT / "engineering/ledger_core/results/escrow_trace_v0.json")
     timelock = read_json(ROOT / "engineering/ledger_core/results/timelock_trace_v0.json")
     disputes = read_json(ROOT / "engineering/ledger_core/results/dispute_trace_v0.json")
     total_operations = 0
     transfer_count = 0
+    negative_time_rejections = 0
 
     accounts = integer(single.get("accounts"), "escrow account count")
     assets = integer(single.get("assets"), "escrow asset count")
@@ -635,7 +648,7 @@ def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, in
             typed.check("vault3_identity", pending, 0, 0, balances[vault][asset])
 
     def replay_pooled(document: dict, with_disputes: bool, corpus_name: str) -> int:
-        nonlocal total_operations, transfer_count
+        nonlocal total_operations, transfer_count, negative_time_rejections
         accounts = integer(document.get("accounts"), f"{corpus_name} account count")
         assets = integer(document.get("assets"), f"{corpus_name} asset count")
         ids = integer(document.get("ids"), f"{corpus_name} escrow ID count")
@@ -707,8 +720,12 @@ def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, in
                         records[escrow_id] = [depositor, beneficiary, asset, amount, "pending"]
 
                 elif kind == "advance":
-                    next_time = integer(operation[1], f"{label} next time")
+                    next_time = signed_integer(operation[1], f"{label} next time")
                     expected = "t" if next_time <= now else "o"
+                    if next_time < 0:
+                        require(outcome == "t",
+                                f"{label} advance {index}: a negative clock must be rejected")
+                        negative_time_rejections += 1
                     require(outcome == expected,
                             f"{label} advance {index}: expected {expected!r}, received {outcome!r}")
                     if outcome == "o":
@@ -792,7 +809,7 @@ def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, in
 
     timelock_count = replay_pooled(timelock, False, "timelock")
     dispute_count = replay_pooled(disputes, True, "dispute")
-    return len(episodes), timelock_count, dispute_count, total_operations + transfer_count
+    return len(episodes), timelock_count, dispute_count, total_operations + transfer_count, negative_time_rejections
 
 
 
@@ -981,7 +998,7 @@ def main() -> int:
     audit = CertificateAudit()
     migration_count = verify_migration(audit, typed)
     fee_operations, fee_count = verify_fees(audit, typed)
-    escrow_episodes, timelock_episodes, dispute_episodes, escrow_work = verify_escrow_corpora(typed)
+    escrow_episodes, timelock_episodes, dispute_episodes, escrow_work, negative_time_rejections = verify_escrow_corpora(typed)
     negative_controls = typed.negative_controls()
     genesis_count = verify_genesis(audit, typed)
     (
@@ -1004,6 +1021,7 @@ def main() -> int:
     print(f"TIMELOCK_EPISODES_REPLAYED={timelock_episodes}")
     print(f"DISPUTE_EPISODES_REPLAYED={dispute_episodes}")
     print(f"ESCROW_AND_LOCK_OPERATIONS={escrow_work}")
+    print(f"NEGATIVE_TIME_REJECTIONS={negative_time_rejections}")
     print(f"NEGATIVE_CONTROLS_REJECTED={negative_controls}")
     print(f"GENESIS_CERTIFICATES={genesis_count}")
     print(f"INTEGRATED_EPISODES={integrated_episodes}")

@@ -338,3 +338,9 @@ These are finite checks of the committed reference corpora, not proofs of all
 possible transactions. The signed journal check covers the movements present
 in those traces; the generic Lean journal theorem remains separate from a
 production journal-posting implementation.
+
+
+Negative time is a deliberate rejection case, not malformed financial data.
+The time-lock and dispute traces contain 49 attempted advances to -1, each
+expected to return outcome `t`; the verifier parses the clock as signed while
+keeping balances, supplies, deadlines and amounts non-negative.

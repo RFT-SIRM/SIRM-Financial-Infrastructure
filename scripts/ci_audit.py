@@ -407,6 +407,10 @@ def docs_and_ci_topology():
     need("journal_balance_identity" in arithion_script and
          "typed.check_signed" in arithion_script,
          "signed double-entry transfer checks are absent")
+    need("def signed_integer(" in arithion_script and
+         "next_time = signed_integer(" in arithion_script and
+         "NEGATIVE_TIME_REJECTIONS=" in arithion_script,
+         "clock rollback trace inputs must be parsed as signed time values")
     for declaration in (
         "fn increase_identity", "fn decrease_identity", "fn transfer_pair_identity",
         "fn journal_balance_identity", "fn fee_identity", "fn supply_identity",
