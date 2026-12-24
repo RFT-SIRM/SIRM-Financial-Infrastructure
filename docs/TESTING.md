@@ -304,3 +304,21 @@ checks the residual bound. This adds 2,808 supply, 1,404 escrow-backing, and
 certificates, each accepted by both verifier paths. These are final-state
 arithmetic checks; Lean replay and Rust differential tests remain responsible
 for the per-request trace checks.
+
+
+### ARITHION source-language execution
+
+The CI audit compiles arithion/financial_core.ar through the pinned ARITHION
+source compiler and executes its typed rational functions against committed
+financial values. It checks supply and holder reconciliation, fee
+decomposition, every accepted migration quotient/remainder step, genesis
+allocation, and the integrated-machine escrow reserve equation. The runner
+reports the number of typed source-language calls by formula.
+
+These executions are separate from the closed Q-equality proof objects:
+source execution uses the typed ARITHION evaluator; proof objects remain
+checked by both proof-object verifier paths. The current source grammar has
+no integer division, remainder, inequalities or u128 type, so those
+conditions remain checked by the existing reference, Lean and Rust tests.
+This is exact arithmetic cross-checking, not a production transaction
+runtime or a universal proof of the Python compiler/evaluator.

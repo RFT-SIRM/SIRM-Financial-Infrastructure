@@ -5,10 +5,13 @@ from __future__ import annotations
 
 import json
 import re
+from fractions import Fraction
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from arithion.core import ApplyFunction, Const, evaluate as evaluate_term, rational
 from arithion.core import independent_proof_verifier_v2 as independent
+from arithion.language import compile_sources, evaluate_program
 from arithion.core import proof_kernel_v2 as kernel
 from arithion.core.proof_object_v2 import dumps_proof, loads_proof
 
@@ -65,6 +68,53 @@ class CertificateAudit:
         return primary.digest_sha256
 
 
+class TypedFinancialArithmetic:
+    """Compile exact financial formulas from ARITHION source and run them on trace values."""
+
+    def __init__(self) -> None:
+        self.source_path = ROOT / "arithion/financial_core.ar"
+        require(self.source_path.is_file(), "ARITHION financial source module is missing")
+        self.source = self.source_path.read_text(encoding="utf-8")
+        self.checkers = {}
+        self.counts: dict[str, int] = {}
+
+    def checker(self, name: str):
+        if name not in self.checkers:
+            root_module = f"sirm.audit.{name}"
+            root_source = (
+                f"module {root_module};\n"
+                "import sirm.financial;\n"
+                f"run {name};\n"
+            )
+            program = compile_sources(
+                {"sirm.financial": self.source, root_module: root_source},
+                root_module,
+            )
+            checker = evaluate_program(program)
+            require(hasattr(checker, "function_type"),
+                    f"ARITHION source function {name!r} did not compile to a typed closure")
+            self.checkers[name] = checker
+        return self.checkers[name]
+
+    def check(self, name: str, *values: int) -> None:
+        current = self.checker(name)
+        for value in values:
+            require(type(value) is int and value >= 0,
+                    f"{name}: source-language inputs must be non-negative integers")
+            current = evaluate_term(
+                ApplyFunction(
+                    Const(current, current.function_type),
+                    rational(Fraction(value, 1)),
+                )
+            )
+        require(current is True, f"ARITHION typed source formula {name!r} returned false")
+        self.counts[name] = self.counts.get(name, 0) + 1
+
+    @property
+    def calls(self) -> int:
+        return sum(self.counts.values())
+
+
 def read_json(path: Path) -> dict:
     require(path.is_file(), f"required reference trace is missing: {path.relative_to(ROOT)}")
     try:
@@ -87,7 +137,66 @@ def integer(value, label: str) -> int:
     return parsed
 
 
-def verify_migration(audit: CertificateAudit) -> int:
+def verify_ledger_snapshots(typed: TypedFinancialArithmetic) -> tuple[int, int]:
+    """Check the holder-ledger final state and founder boundary vectors in the typed language."""
+    document = read_json(ROOT / "engineering/ledger_core/results/ledger_trace_v0.json")
+    trace = document.get("trace", {})
+    accounts = integer(trace.get("accounts"), "ledger account count")
+    assets = integer(trace.get("assets"), "ledger asset count")
+    require(accounts == 4 and assets == 2,
+            "typed holder reconciliation currently expects four accounts and two assets")
+    final = trace.get("final", {})
+    raw_balances = final.get("balances")
+    raw_supply = final.get("supply")
+    require(isinstance(raw_balances, list) and len(raw_balances) == accounts,
+            "ledger final balance matrix is malformed")
+    balances = []
+    for account, row in enumerate(raw_balances):
+        require(isinstance(row, list) and len(row) == assets,
+                f"ledger final account {account} asset count mismatch")
+        balances.append([integer(value, f"ledger final account {account} asset {asset}")
+                         for asset, value in enumerate(row)])
+    require(isinstance(raw_supply, list) and len(raw_supply) == assets,
+            "ledger final supply matrix is malformed")
+    for asset, row in enumerate(raw_supply):
+        require(isinstance(row, list) and len(row) == 3,
+                f"ledger final supply row {asset} is malformed")
+        minted, burned, outstanding = [
+            integer(value, f"ledger final asset {asset} supply")
+            for value in row
+        ]
+        typed.check("supply_identity", minted, burned, outstanding)
+        typed.check(
+            "holders4_identity",
+            balances[0][asset],
+            balances[1][asset],
+            balances[2][asset],
+            balances[3][asset],
+            outstanding,
+        )
+
+    vectors = document.get("founder")
+    require(isinstance(vectors, list) and vectors, "founder boundary vectors are missing")
+    scale, rate = 1_000_000, 13_090
+    max_u128 = 2**128 - 1
+    for index, vector in enumerate(vectors):
+        total = integer(vector.get("total"), f"founder vector {index} total")
+        founder = integer(vector.get("founder"), f"founder vector {index} amount")
+        remaining = integer(vector.get("remaining"), f"founder vector {index} remaining")
+        product = total * rate
+        quotient, remainder = divmod(product, scale)
+        require(founder == quotient and remaining == total - founder,
+                f"founder vector {index}: allocation does not match the reference quotient")
+        require(vector.get("fits_u128") is (product <= max_u128),
+                f"founder vector {index}: u128 classification mismatch")
+        require(remainder < scale, f"founder vector {index}: quotient remainder out of range")
+        typed.check("genesis_identity", total, rate, founder, scale, remainder)
+        typed.check("genesis_pool_identity", total, founder, remaining)
+
+    return assets, len(vectors)
+
+
+def verify_migration(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> int:
     document = read_json(MIGRATION_TRACE)
     episodes = document.get("episodes")
     require(isinstance(episodes, list) and episodes, "migration trace has no episodes")
@@ -104,6 +213,34 @@ def verify_migration(audit: CertificateAudit) -> int:
         require(numerator > 0 and denominator > 0, f"{label}: rate must be positive")
         require(dust < denominator, f"{label}: dust is not below the rate denominator")
 
+        operations = episode.get("ops")
+        outcomes = episode.get("outcomes")
+        require(isinstance(operations, list) and isinstance(outcomes, str)
+                and len(operations) == len(outcomes),
+                f"{label}: operation and outcome vectors differ in length")
+        step_source = 0
+        step_target = 0
+        step_dust = 0
+        for operation_index, operation in enumerate(operations):
+            if not operation or operation[0] != "migrate" or outcomes[operation_index] != "o":
+                continue
+            amount = integer(operation[3], f"{label} operation {operation_index} amount")
+            require(amount > 0, f"{label} operation {operation_index}: accepted amount is zero")
+            accumulated = step_dust + amount * numerator
+            released, next_dust = divmod(accumulated, denominator)
+            typed.check("migration_step_identity", step_dust, amount, numerator,
+                        released, denominator, next_dust)
+            step_source += amount
+            step_target += released
+            step_dust = next_dust
+            require(step_dust < denominator,
+                    f"{label} operation {operation_index}: residual out of range")
+            typed.check("migration_identity", step_source, numerator,
+                        step_target, denominator, step_dust)
+        require((step_source, step_target, step_dust) == (source, target, dust),
+                f"{label}: replayed migration steps disagree with final totals")
+        typed.check("migration_identity", source, numerator, target, denominator, dust)
+
         lhs = source * numerator
         rhs = target * denominator + dust
         audit.check(
@@ -118,7 +255,7 @@ def verify_migration(audit: CertificateAudit) -> int:
     return checked
 
 
-def verify_fees(audit: CertificateAudit) -> int:
+def verify_fees(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> int:
     document = read_json(FEE_TRACE)
     trace = document.get("trace", {})
     operations = trace.get("ops")
@@ -147,6 +284,7 @@ def verify_fees(audit: CertificateAudit) -> int:
         require(fee <= gross, f"{label}: accepted fee exceeds gross amount")
 
         net = gross - fee
+        typed.check("fee_identity", net, fee, gross)
         audit.check(label, add(q(net), q(fee)), q(gross), gross)
         checked += 1
 
@@ -162,7 +300,7 @@ def sum_expression(values: list[int]):
     return expression
 
 
-def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int, int, int]:
+def verify_integrated_snapshots(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> tuple[int, int, int, int, int]:
     """Audit supply, holder balances, vault backing, and migration in final machine snapshots."""
     episode_count = 0
     request_count = 0
@@ -226,6 +364,7 @@ def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int,
                 burned = integer(row[1], f"{label} asset {asset} burned")
                 outstanding = integer(row[2], f"{label} asset {asset} outstanding")
 
+                typed.check("supply_identity", minted, burned, outstanding)
                 audit.check(
                     f"{label} asset {asset} supply conservation",
                     add(q(burned), q(outstanding)),
@@ -235,6 +374,9 @@ def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int,
                 supply_certificates += 1
 
                 holder_balances = [account[asset] for account in balances]
+                require(len(holder_balances) == 4,
+                        f"{label}: typed holder formula expects four accounts")
+                typed.check("holders4_identity", *holder_balances, outstanding)
                 audit.check(
                     f"{label} asset {asset} holder reconciliation",
                     sum_expression(holder_balances),
@@ -244,8 +386,12 @@ def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int,
                 supply_certificates += 1
 
                 pending_amounts = pending_by_asset[asset]
+                require(len(pending_amounts) <= 3,
+                        f"{label}: typed vault formula supports three escrow identifiers")
+                padded_pending = pending_amounts + [0] * (3 - len(pending_amounts))
                 pending_total = sum(pending_amounts)
                 vault_balance = balances[vault][asset]
+                typed.check("vault3_identity", *padded_pending, vault_balance)
                 audit.check(
                     f"{label} asset {asset} escrow vault backing",
                     sum_expression(pending_amounts),
@@ -266,6 +412,7 @@ def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int,
             require(numerator > 0 and denominator > 0, f"{label}: migration rate must be positive")
             require(dust < denominator, f"{label}: migration residual exceeds its denominator")
 
+            typed.check("migration_identity", source, numerator, target, denominator, dust)
             audit.check(
                 f"{label} cumulative migration conservation",
                 mul(q(source), q(numerator)),
@@ -288,7 +435,7 @@ def verify_integrated_snapshots(audit: CertificateAudit) -> tuple[int, int, int,
     )
 
 
-def verify_genesis(audit: CertificateAudit) -> int:
+def verify_genesis(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> int:
     ppm_scale = 1_000_000
     founder_rate_ppm = 13_090
     total = 1_000_000_000_000
@@ -298,6 +445,9 @@ def verify_genesis(audit: CertificateAudit) -> int:
     require(fractional_remainder < ppm_scale, "genesis allocation floor remainder is invalid")
     require(founder + unallocated == total, "genesis allocation does not reconcile")
 
+    typed.check("genesis_identity", total, founder_rate_ppm, founder,
+                ppm_scale, fractional_remainder)
+    typed.check("genesis_pool_identity", total, founder, unallocated)
     audit.check(
         "founder rate exact identity",
         mul(q(founder_rate_ppm), q(100_000)),
@@ -321,20 +471,26 @@ def main() -> int:
     require(installed_version == ARITHION_VERSION,
             f"expected ARITHION {ARITHION_VERSION}, found {installed_version}")
 
+    typed = TypedFinancialArithmetic()
+    ledger_assets, founder_vectors = verify_ledger_snapshots(typed)
+
     audit = CertificateAudit()
-    migration_count = verify_migration(audit)
-    fee_count = verify_fees(audit)
-    genesis_count = verify_genesis(audit)
+    migration_count = verify_migration(audit, typed)
+    fee_count = verify_fees(audit, typed)
+    genesis_count = verify_genesis(audit, typed)
     (
         integrated_episodes,
         integrated_requests,
         supply_count,
         escrow_count,
         integrated_migration_count,
-    ) = verify_integrated_snapshots(audit)
+    ) = verify_integrated_snapshots(audit, typed)
 
     print(f"ARITHION_VERSION={installed_version}")
     print(f"ARITHION_REVISION={ARITHION_REVISION}")
+    print("ARITHION_SOURCE_LANGUAGE=PASS")
+    print(f"TYPED_LEDGER_ASSETS={ledger_assets}")
+    print(f"TYPED_FOUNDER_VECTORS={founder_vectors}")
     print(f"MIGRATION_CERTIFICATES={migration_count}")
     print(f"FEE_CERTIFICATES={fee_count}")
     print(f"GENESIS_CERTIFICATES={genesis_count}")
@@ -343,6 +499,9 @@ def main() -> int:
     print(f"SUPPLY_CERTIFICATES={supply_count}")
     print(f"ESCROW_BACKING_CERTIFICATES={escrow_count}")
     print(f"INTEGRATED_MIGRATION_CERTIFICATES={integrated_migration_count}")
+    print(f"SOURCE_LANGUAGE_CALLS={typed.calls}")
+    for name in sorted(typed.counts):
+        print(f"SOURCE_LANGUAGE_{name.upper()}={typed.counts[name]}")
     print(f"TOTAL_CERTIFICATES={audit.count}")
     print(f"DUAL_VERIFIER_ACCEPTANCES={audit.count * 2}")
     print("ARITHION_FINANCIAL_AUDIT=PASS")

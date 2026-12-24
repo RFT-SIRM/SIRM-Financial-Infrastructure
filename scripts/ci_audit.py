@@ -391,6 +391,24 @@ def docs_and_ci_topology():
              f"ARITHION verifier does not report {output}")
     need("re.fullmatch" in arithion_script,
          "ARITHION verifier must reject non-canonical or non-integer amount encodings")
+    arithion_source = load("arithion/financial_core.ar")
+    need("from arithion.language import compile_sources, evaluate_program" in arithion_script and
+         "ApplyFunction" in arithion_script and "evaluate_term(" in arithion_script,
+         "financial audit does not compile and execute typed source-language formulas")
+    need("class TypedFinancialArithmetic" in arithion_script and
+         "SOURCE_LANGUAGE_CALLS=" in arithion_script,
+         "typed source-language execution is not reported")
+    for declaration in (
+        "fn fee_identity", "fn supply_identity", "fn holders4_identity",
+        "fn migration_identity", "fn migration_step_identity",
+        "fn genesis_identity", "fn vault3_identity",
+    ):
+        need(declaration in arithion_source,
+             f"ARITHION financial source module is missing {declaration}")
+    need("## ARITHION typed source-language financial formulas" in arithion_doc,
+         "ARITHION integration record omits typed source-language coverage")
+    need("ARITHION source-language execution" in testing,
+         "TESTING.md does not document typed source-language execution")
 
     need("SIRM.EscrowDisputes" in umbrella and "SIRM.EscrowDisputes" in readme,
          "escrow dispute-freeze module is not integrated/documented")
