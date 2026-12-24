@@ -165,6 +165,8 @@ def docs_and_ci_topology():
     readme = load("README.md")
     testing = load("docs/TESTING.md")
     formal = load("docs/FORMALIZATION_STATUS.md")
+    arithion_doc = load("docs/ARITHION_INTEGRATION.md")
+    arithion_script = load("scripts/arithion_finance_verify.py")
     security = load("docs/SECURITY_MODEL.md")
     replay = load("SIRM/ReplayProtectedAssetMigration.lean")
     fees = load("SIRM/FeeAccounting.lean")
@@ -362,6 +364,17 @@ def docs_and_ci_topology():
              f"SIRMTests.lean missing escrow time-lock regression {theorem}")
     need("## Escrow expiry and time-lock regressions" in testing,
          "TESTING.md does not document escrow expiry and time-lock regressions")
+    need("docs/ARITHION_INTEGRATION.md" in readme,
+         "README does not link the ARITHION integration boundary")
+    arithion_revision = "57f6454d4caecd32f795beae703561c881d8bdf8"
+    need(arithion_revision in arithion_doc and arithion_revision in arithion_script,
+         "ARITHION release revision is not pinned in the integration record and verifier")
+    need("independent.verify_proof_bytes(payload)" in arithion_script and
+         "loads_proof(payload)" in arithion_script,
+         "financial certificates are not checked by both ARITHION verifier paths")
+    need("## Independent ARITHION financial arithmetic audit" in testing,
+         "TESTING.md does not document the independent ARITHION audit")
+
     need("SIRM.EscrowDisputes" in umbrella and "SIRM.EscrowDisputes" in readme,
          "escrow dispute-freeze module is not integrated/documented")
     for declaration in (
@@ -420,6 +433,13 @@ def docs_and_ci_topology():
          "SECURITY_MODEL.md does not distinguish the formal freeze from open dispute fairness/adjudication")
 
     workflow = load(".github/workflows/lean.yml")
+    need(arithion_revision in workflow and "repository: RFT-SIRM/ARITHION" in workflow and
+         "path: external/ARITHION" in workflow,
+         "CI does not check out the exact pinned ARITHION release")
+    need("python3 scripts/arithion_finance_verify.py" in workflow,
+         "CI does not run the ARITHION financial certificate audit")
+    need("scripts/arithion_finance_verify.py) continue;;" in workflow,
+         "generic Python-reference loop must run ARITHION only after installation and trace generation")
     ids = re.findall(r"(?m)^\s+- id:", workflow)
     need(len(ids) == 17, f"expected 17 static matrix jobs, found {len(ids)}")
     workflows = list((ROOT / ".github/workflows").glob("*.yml"))
