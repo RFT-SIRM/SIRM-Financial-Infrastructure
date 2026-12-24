@@ -4,6 +4,21 @@ module sirm.financial;
 # Division, remainder, inequalities and bounded-integer checks remain explicit
 # conditions in the surrounding reference and formal financial models.
 
+fn increase_identity(before: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda increment: Rat => lambda after: Rat => (before + increment) == after;
+
+fn decrease_identity(after: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
+  lambda decrement: Rat => lambda before: Rat => (after + decrement) == before;
+
+fn transfer_pair_identity(before_source: Rat) -> Fn(Rat, Fn(Rat, Fn(Rat, Bool))) =
+  lambda before_destination: Rat =>
+    lambda after_source: Rat =>
+      lambda after_destination: Rat =>
+        (before_source + before_destination) == (after_source + after_destination);
+
+fn journal_balance_identity(debit: Rat) -> Fn(Rat, Bool) =
+  lambda credit: Rat => (debit + credit) == 0;
+
 fn fee_identity(net: Rat) -> Fn(Rat, Fn(Rat, Bool)) =
   lambda fee: Rat => lambda gross: Rat => (net + fee) == gross;
 

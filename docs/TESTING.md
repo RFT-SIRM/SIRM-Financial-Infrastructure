@@ -322,3 +322,19 @@ no integer division, remainder, inequalities or u128 type, so those
 conditions remain checked by the existing reference, Lean and Rust tests.
 This is exact arithmetic cross-checking, not a production transaction
 runtime or a universal proof of the Python compiler/evaluator.
+
+
+### Operation-level ARITHION checks
+
+The CI verifier replays every operation in the 3,000-entry holder-ledger trace
+and the 4,000-entry fee trace. Each accepted debit/credit leg is evaluated by
+the typed ARITHION source functions for local balance change, pair conservation
+and signed journal balance. It also replays all 1,500 episodes of each
+standalone escrow, time-lock and dispute corpus, checking final balances,
+pending-vault backing, deadlines, phases and dispute filings. Eleven mutated
+identities must be rejected by the typed evaluator.
+
+These are finite checks of the committed reference corpora, not proofs of all
+possible transactions. The signed journal check covers the movements present
+in those traces; the generic Lean journal theorem remains separate from a
+production journal-posting implementation.

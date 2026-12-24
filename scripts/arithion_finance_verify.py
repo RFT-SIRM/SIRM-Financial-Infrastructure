@@ -69,7 +69,7 @@ class CertificateAudit:
 
 
 class TypedFinancialArithmetic:
-    """Compile exact financial formulas from ARITHION source and run them on trace values."""
+    """Compile financial formulas from ARITHION source and apply exact Rat functions."""
 
     def __init__(self) -> None:
         self.source_path = ROOT / "arithion/financial_core.ar"
@@ -77,6 +77,7 @@ class TypedFinancialArithmetic:
         self.source = self.source_path.read_text(encoding="utf-8")
         self.checkers = {}
         self.counts: dict[str, int] = {}
+        self.negative_checks = 0
 
     def checker(self, name: str):
         if name not in self.checkers:
@@ -96,19 +97,52 @@ class TypedFinancialArithmetic:
             self.checkers[name] = checker
         return self.checkers[name]
 
-    def check(self, name: str, *values: int) -> None:
+    def evaluate(self, name: str, *values: int):
         current = self.checker(name)
         for value in values:
-            require(type(value) is int and value >= 0,
-                    f"{name}: source-language inputs must be non-negative integers")
+            require(type(value) is int, f"{name}: source-language inputs must be exact integers")
             current = evaluate_term(
                 ApplyFunction(
                     Const(current, current.function_type),
                     rational(Fraction(value, 1)),
                 )
             )
-        require(current is True, f"ARITHION typed source formula {name!r} returned false")
+        return current
+
+    def check(self, name: str, *values: int) -> None:
+        require(all(value >= 0 for value in values),
+                f"{name}: financial amount inputs must be non-negative")
+        require(self.evaluate(name, *values) is True,
+                f"ARITHION typed source formula {name!r} returned false")
         self.counts[name] = self.counts.get(name, 0) + 1
+
+    def check_signed(self, name: str, *values: int) -> None:
+        require(self.evaluate(name, *values) is True,
+                f"ARITHION signed source formula {name!r} returned false")
+        self.counts[name] = self.counts.get(name, 0) + 1
+
+    def expect_false(self, name: str, *values: int) -> None:
+        require(self.evaluate(name, *values) is False,
+                f"ARITHION negative control {name!r} accepted a deliberately false identity")
+        self.negative_checks += 1
+
+    def negative_controls(self) -> int:
+        controls = (
+            ("increase_identity", (5, 2, 8)),
+            ("decrease_identity", (3, 4, 8)),
+            ("transfer_pair_identity", (10, 5, 4, 10)),
+            ("journal_balance_identity", (-5, 4)),
+            ("fee_identity", (99, 1, 101)),
+            ("supply_identity", (100, 10, 89)),
+            ("holders4_identity", (1, 2, 3, 5, 12)),
+            ("migration_identity", (5, 3, 7, 2, 2)),
+            ("migration_step_identity", (1, 1, 3, 1, 2, 3)),
+            ("genesis_identity", (100, 13_090, 1, 1_000_000, 0)),
+            ("vault3_identity", (5, 4, 3, 13)),
+        )
+        for name, values in controls:
+            self.expect_false(name, *values)
+        return len(controls)
 
     @property
     def calls(self) -> int:
@@ -137,63 +171,147 @@ def integer(value, label: str) -> int:
     return parsed
 
 
-def verify_ledger_snapshots(typed: TypedFinancialArithmetic) -> tuple[int, int]:
-    """Check the holder-ledger final state and founder boundary vectors in the typed language."""
+def verify_ledger_operations(typed: TypedFinancialArithmetic) -> tuple[int, int]:
+    """Replay every holder-ledger operation and check all balance transitions in ARITHION."""
     document = read_json(ROOT / "engineering/ledger_core/results/ledger_trace_v0.json")
     trace = document.get("trace", {})
     accounts = integer(trace.get("accounts"), "ledger account count")
     assets = integer(trace.get("assets"), "ledger asset count")
+    operations = trace.get("ops")
+    outcomes = trace.get("outcomes")
     require(accounts == 4 and assets == 2,
-            "typed holder reconciliation currently expects four accounts and two assets")
-    final = trace.get("final", {})
-    raw_balances = final.get("balances")
-    raw_supply = final.get("supply")
-    require(isinstance(raw_balances, list) and len(raw_balances) == accounts,
-            "ledger final balance matrix is malformed")
-    balances = []
-    for account, row in enumerate(raw_balances):
-        require(isinstance(row, list) and len(row) == assets,
-                f"ledger final account {account} asset count mismatch")
-        balances.append([integer(value, f"ledger final account {account} asset {asset}")
-                         for asset, value in enumerate(row)])
-    require(isinstance(raw_supply, list) and len(raw_supply) == assets,
-            "ledger final supply matrix is malformed")
-    for asset, row in enumerate(raw_supply):
-        require(isinstance(row, list) and len(row) == 3,
-                f"ledger final supply row {asset} is malformed")
-        minted, burned, outstanding = [
-            integer(value, f"ledger final asset {asset} supply")
-            for value in row
-        ]
-        typed.check("supply_identity", minted, burned, outstanding)
-        typed.check(
-            "holders4_identity",
-            balances[0][asset],
-            balances[1][asset],
-            balances[2][asset],
-            balances[3][asset],
-            outstanding,
-        )
+            "typed holder formulas currently require four accounts and two assets")
+    require(isinstance(operations, list) and isinstance(outcomes, str)
+            and len(operations) == len(outcomes),
+            "ledger operation and outcome vectors differ in length")
 
-    vectors = document.get("founder")
-    require(isinstance(vectors, list) and vectors, "founder boundary vectors are missing")
-    scale, rate = 1_000_000, 13_090
+    balances = [[0 for _ in range(assets)] for _ in range(accounts)]
+    supply = [[0, 0, 0] for _ in range(assets)]
+    checkpoints = {
+        integer(checkpoint["after"], "ledger checkpoint index"): checkpoint
+        for checkpoint in trace.get("checkpoints", [])
+    }
     max_u128 = 2**128 - 1
-    for index, vector in enumerate(vectors):
+
+    for index, operation in enumerate(operations):
+        require(isinstance(operation, list) and operation,
+                f"ledger operation {index} is malformed")
+        kind, outcome = operation[0], outcomes[index]
+
+        if kind == "transfer":
+            _, raw_source, raw_destination, raw_asset, raw_amount = operation
+            source = integer(raw_source, f"ledger operation {index} source")
+            destination = integer(raw_destination, f"ledger operation {index} destination")
+            asset = integer(raw_asset, f"ledger operation {index} asset")
+            amount = integer(raw_amount, f"ledger operation {index} amount")
+            require(source < accounts and destination < accounts and asset < assets,
+                    f"ledger operation {index}: index outside domain")
+            before_source = balances[source][asset]
+            before_destination = balances[destination][asset]
+            accepted = source == destination or amount <= before_source
+            require(outcome == ("o" if accepted else "r"),
+                    f"ledger operation {index}: transfer outcome mismatch")
+            if accepted and source != destination:
+                balances[source][asset] -= amount
+                balances[destination][asset] += amount
+                typed.check("decrease_identity", balances[source][asset], amount, before_source)
+                typed.check("increase_identity", before_destination, amount, balances[destination][asset])
+                typed.check_signed("journal_balance_identity", -amount, amount)
+            typed.check(
+                "transfer_pair_identity",
+                before_source,
+                before_destination,
+                balances[source][asset],
+                balances[destination][asset],
+            )
+
+        elif kind == "issue":
+            _, raw_recipient, raw_asset, raw_amount = operation
+            recipient = integer(raw_recipient, f"ledger operation {index} recipient")
+            asset = integer(raw_asset, f"ledger operation {index} asset")
+            amount = integer(raw_amount, f"ledger operation {index} amount")
+            require(recipient < accounts and asset < assets,
+                    f"ledger operation {index}: index outside domain")
+            require(outcome == "o", f"ledger operation {index}: issuance outcome mismatch")
+            before_balance = balances[recipient][asset]
+            before_minted, before_outstanding = supply[asset][0], supply[asset][2]
+            balances[recipient][asset] += amount
+            supply[asset][0] += amount
+            supply[asset][2] += amount
+            typed.check("increase_identity", before_balance, amount, balances[recipient][asset])
+            typed.check("increase_identity", before_minted, amount, supply[asset][0])
+            typed.check("increase_identity", before_outstanding, amount, supply[asset][2])
+
+        elif kind == "burn":
+            _, raw_holder, raw_asset, raw_amount = operation
+            holder = integer(raw_holder, f"ledger operation {index} holder")
+            asset = integer(raw_asset, f"ledger operation {index} asset")
+            amount = integer(raw_amount, f"ledger operation {index} amount")
+            require(holder < accounts and asset < assets,
+                    f"ledger operation {index}: index outside domain")
+            before_balance = balances[holder][asset]
+            before_burned, before_outstanding = supply[asset][1], supply[asset][2]
+            accepted = amount <= before_balance
+            require(outcome == ("o" if accepted else "r"),
+                    f"ledger operation {index}: burn outcome mismatch")
+            if accepted:
+                balances[holder][asset] -= amount
+                supply[asset][1] += amount
+                supply[asset][2] -= amount
+                typed.check("decrease_identity", balances[holder][asset], amount, before_balance)
+                typed.check("increase_identity", before_burned, amount, supply[asset][1])
+                typed.check("decrease_identity", supply[asset][2], amount, before_outstanding)
+        else:
+            raise AssertionError(f"ledger operation {index}: unsupported operation {kind!r}")
+
+        for asset in range(assets):
+            minted, burned, outstanding = supply[asset]
+            typed.check("supply_identity", minted, burned, outstanding)
+            typed.check(
+                "holders4_identity",
+                balances[0][asset],
+                balances[1][asset],
+                balances[2][asset],
+                balances[3][asset],
+                outstanding,
+            )
+        require(all(0 <= value <= max_u128 for row in balances for value in row),
+                f"ledger operation {index}: balance outside u128 range")
+
+        checkpoint = checkpoints.get(index + 1)
+        if checkpoint is not None:
+            require(checkpoint["balances"] == [[str(value) for value in row] for row in balances],
+                    f"ledger checkpoint {index + 1}: balance replay mismatch")
+            require(checkpoint["supply"] == [[str(value) for value in row] for row in supply],
+                    f"ledger checkpoint {index + 1}: supply replay mismatch")
+
+    final = trace.get("final", {})
+    require(final.get("balances") == [[str(value) for value in row] for row in balances],
+            "ledger final balance replay mismatch")
+    require(final.get("supply") == [[str(value) for value in row] for row in supply],
+            "ledger final supply replay mismatch")
+
+    founder_vectors = document.get("founder")
+    require(isinstance(founder_vectors, list) and founder_vectors,
+            "founder allocation boundary vectors are missing")
+    scale, rate = 1_000_000, 13_090
+    for index, vector in enumerate(founder_vectors):
         total = integer(vector.get("total"), f"founder vector {index} total")
-        founder = integer(vector.get("founder"), f"founder vector {index} amount")
+        founder = integer(vector.get("founder"), f"founder vector {index} allocation")
         remaining = integer(vector.get("remaining"), f"founder vector {index} remaining")
         product = total * rate
         quotient, remainder = divmod(product, scale)
         require(founder == quotient and remaining == total - founder,
-                f"founder vector {index}: allocation does not match the reference quotient")
+                f"founder vector {index}: quotient or pool mismatch")
+        require(remainder < scale,
+                f"founder vector {index}: quotient remainder is out of range")
         require(vector.get("fits_u128") is (product <= max_u128),
                 f"founder vector {index}: u128 classification mismatch")
-        require(remainder < scale, f"founder vector {index}: quotient remainder out of range")
         typed.check("genesis_identity", total, rate, founder, scale, remainder)
         typed.check("genesis_pool_identity", total, founder, remaining)
 
-    return assets, len(vectors)
+    return len(operations), len(founder_vectors)
+
 
 
 def verify_migration(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> int:
@@ -255,41 +373,427 @@ def verify_migration(audit: CertificateAudit, typed: TypedFinancialArithmetic) -
     return checked
 
 
-def verify_fees(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> int:
+def verify_fees(audit: CertificateAudit, typed: TypedFinancialArithmetic) -> tuple[int, int]:
+    """Replay all fee/issuance operations and verify each leg as an exact balanced posting."""
     document = read_json(FEE_TRACE)
     trace = document.get("trace", {})
+    accounts = integer(trace.get("accounts"), "fee account count")
+    assets = integer(trace.get("assets"), "fee asset count")
     operations = trace.get("ops")
     outcomes = trace.get("outcomes")
-    require(isinstance(operations, list), "fee trace has no operation list")
-    require(isinstance(outcomes, str) and len(outcomes) == len(operations),
-            "fee trace outcome count does not match operations")
+    require(accounts == 4 and assets == 2,
+            "typed fee formulas currently require four accounts and two assets")
+    require(isinstance(operations, list) and isinstance(outcomes, str)
+            and len(operations) == len(outcomes),
+            "fee operation and outcome vectors differ in length")
 
-    checked = 0
+    balances = [[0 for _ in range(assets)] for _ in range(accounts)]
+    issued = [0 for _ in range(assets)]
+    checkpoints = {
+        integer(checkpoint["after"], "fee checkpoint index"): checkpoint
+        for checkpoint in trace.get("checkpoints", [])
+    }
+    accepted_fees = 0
+
     for index, operation in enumerate(operations):
-        if not operation or operation[0] != "fee":
-            continue
+        require(isinstance(operation, list) and operation,
+                f"fee operation {index} is malformed")
+        kind, outcome = operation[0], outcomes[index]
 
-        label = f"fee operation {index}"
-        gross = integer(operation[5], f"{label} gross amount")
-        fee = integer(operation[6], f"{label} fee amount")
-        outcome = outcomes[index]
+        if kind == "issue":
+            _, raw_account, raw_asset, raw_amount = operation
+            account = integer(raw_account, f"fee issue {index} account")
+            asset = integer(raw_asset, f"fee issue {index} asset")
+            amount = integer(raw_amount, f"fee issue {index} amount")
+            require(account < accounts and asset < assets,
+                    f"fee issue {index}: index outside domain")
+            require(outcome == "o", f"fee issue {index}: issuance outcome mismatch")
+            before = balances[account][asset]
+            balances[account][asset] += amount
+            issued[asset] += amount
+            typed.check("increase_identity", before, amount, balances[account][asset])
 
-        if outcome == "e":
-            require(fee > gross, f"{label}: fee-exceeds-gross outcome has a valid fee")
-            continue
-        if outcome == "i":
-            require(fee <= gross, f"{label}: insufficient-funds outcome has fee above gross")
-            continue
-        require(outcome == "o", f"{label}: unexpected outcome code {outcome!r}")
-        require(fee <= gross, f"{label}: accepted fee exceeds gross amount")
+        elif kind == "fee":
+            _, raw_payer, raw_beneficiary, raw_collector, raw_asset, raw_gross, raw_fee = operation
+            payer = integer(raw_payer, f"fee operation {index} payer")
+            beneficiary = integer(raw_beneficiary, f"fee operation {index} beneficiary")
+            collector = integer(raw_collector, f"fee operation {index} collector")
+            asset = integer(raw_asset, f"fee operation {index} asset")
+            gross = integer(raw_gross, f"fee operation {index} gross")
+            fee = integer(raw_fee, f"fee operation {index} fee")
+            require(max(payer, beneficiary, collector) < accounts and asset < assets,
+                    f"fee operation {index}: index outside domain")
 
-        net = gross - fee
-        typed.check("fee_identity", net, fee, gross)
-        audit.check(label, add(q(net), q(fee)), q(gross), gross)
-        checked += 1
+            if fee > gross:
+                expected = "e"
+            elif gross > balances[payer][asset]:
+                expected = "i"
+            else:
+                expected = "o"
+            require(outcome == expected,
+                    f"fee operation {index}: expected outcome {expected!r}, received {outcome!r}")
 
-    require(checked > 0, "fee trace contains no accepted fee operations")
-    return checked
+            if outcome == "o":
+                net = gross - fee
+                typed.check("fee_identity", net, fee, gross)
+                audit.check(f"fee operation {index}", add(q(net), q(fee)), q(gross), gross)
+
+                if payer != beneficiary:
+                    before_payer = balances[payer][asset]
+                    before_beneficiary = balances[beneficiary][asset]
+                    balances[payer][asset] -= net
+                    balances[beneficiary][asset] += net
+                    typed.check("decrease_identity", balances[payer][asset], net, before_payer)
+                    typed.check("increase_identity", before_beneficiary, net, balances[beneficiary][asset])
+                    typed.check(
+                        "transfer_pair_identity",
+                        before_payer,
+                        before_beneficiary,
+                        balances[payer][asset],
+                        balances[beneficiary][asset],
+                    )
+                    typed.check_signed("journal_balance_identity", -net, net)
+
+                if payer != collector:
+                    before_payer = balances[payer][asset]
+                    before_collector = balances[collector][asset]
+                    balances[payer][asset] -= fee
+                    balances[collector][asset] += fee
+                    typed.check("decrease_identity", balances[payer][asset], fee, before_payer)
+                    typed.check("increase_identity", before_collector, fee, balances[collector][asset])
+                    typed.check(
+                        "transfer_pair_identity",
+                        before_payer,
+                        before_collector,
+                        balances[payer][asset],
+                        balances[collector][asset],
+                    )
+                    typed.check_signed("journal_balance_identity", -fee, fee)
+
+                accepted_fees += 1
+
+        else:
+            raise AssertionError(f"fee operation {index}: unsupported operation {kind!r}")
+
+        require(all(value >= 0 for row in balances for value in row),
+                f"fee operation {index}: negative balance")
+        for asset in range(assets):
+            typed.check(
+                "holders4_identity",
+                balances[0][asset],
+                balances[1][asset],
+                balances[2][asset],
+                balances[3][asset],
+                issued[asset],
+            )
+
+        checkpoint = checkpoints.get(index + 1)
+        if checkpoint is not None:
+            require(checkpoint["balances"] == [[str(value) for value in row] for row in balances],
+                    f"fee checkpoint {index + 1}: balance replay mismatch")
+
+    require(trace.get("final") == [[str(value) for value in row] for row in balances],
+            "fee final balance replay mismatch")
+    require(accepted_fees > 0, "fee trace contains no accepted fee operations")
+    return len(operations), accepted_fees
+
+
+
+
+def typed_move(
+    typed: TypedFinancialArithmetic,
+    balances: list[list[int]],
+    source: int,
+    destination: int,
+    asset: int,
+    amount: int,
+    label: str,
+) -> None:
+    """Apply one exact account-to-account move and check local and signed journal identities."""
+    before_source = balances[source][asset]
+    before_destination = balances[destination][asset]
+    require(before_source >= amount, f"{label}: debit is not funded")
+    if source != destination:
+        balances[source][asset] -= amount
+        balances[destination][asset] += amount
+        typed.check("decrease_identity", balances[source][asset], amount, before_source)
+        typed.check("increase_identity", before_destination, amount, balances[destination][asset])
+        typed.check(
+            "transfer_pair_identity",
+            before_source,
+            before_destination,
+            balances[source][asset],
+            balances[destination][asset],
+        )
+        typed.check_signed("journal_balance_identity", -amount, amount)
+
+
+def parse_balance_matrix(raw, accounts: int, assets: int, label: str) -> list[list[int]]:
+    require(isinstance(raw, list) and len(raw) == accounts,
+            f"{label}: account count mismatch")
+    balances = []
+    for account, row in enumerate(raw):
+        require(isinstance(row, list) and len(row) == assets,
+                f"{label}: asset count mismatch for account {account}")
+        balances.append([
+            integer(value, f"{label} account {account} asset {asset}")
+            for asset, value in enumerate(row)
+        ])
+    return balances
+
+
+def verify_escrow_corpora(typed: TypedFinancialArithmetic) -> tuple[int, int, int, int]:
+    """Replay standalone escrow, time-lock and dispute traces through exact balance identities."""
+    single = read_json(ROOT / "engineering/ledger_core/results/escrow_trace_v0.json")
+    timelock = read_json(ROOT / "engineering/ledger_core/results/timelock_trace_v0.json")
+    disputes = read_json(ROOT / "engineering/ledger_core/results/dispute_trace_v0.json")
+    total_operations = 0
+    transfer_count = 0
+
+    accounts = integer(single.get("accounts"), "escrow account count")
+    assets = integer(single.get("assets"), "escrow asset count")
+    episodes = single.get("episodes")
+    require(accounts == 4 and assets == 2 and isinstance(episodes, list) and len(episodes) == 1500,
+            "single-record escrow corpus shape changed")
+    for episode_index, episode in enumerate(episodes):
+        label = f"escrow episode {episode_index}"
+        vault = integer(episode.get("vault"), f"{label} vault")
+        require(vault < accounts, f"{label}: vault outside account range")
+        balances = [[0 for _ in range(assets)] for _ in range(accounts)]
+        issued = [0 for _ in range(assets)]
+        record = None
+        phase = "ready"
+        operations, outcomes = episode.get("ops"), episode.get("outcomes")
+        require(isinstance(operations, list) and isinstance(outcomes, str)
+                and len(operations) == len(outcomes), f"{label}: operations/outcomes mismatch")
+
+        for index, operation in enumerate(operations):
+            total_operations += 1
+            kind, outcome = operation[0], outcomes[index]
+            if kind == "issue":
+                _, raw_account, raw_asset, raw_amount = operation
+                account = integer(raw_account, f"{label} issue account")
+                asset = integer(raw_asset, f"{label} issue asset")
+                amount = integer(raw_amount, f"{label} issue amount")
+                require(account < accounts and asset < assets and account != vault and outcome == "o",
+                        f"{label}: invalid issue event")
+                before = balances[account][asset]
+                balances[account][asset] += amount
+                issued[asset] += amount
+                typed.check("increase_identity", before, amount, balances[account][asset])
+
+            elif kind == "open":
+                _, raw_depositor, raw_beneficiary, raw_asset, raw_amount = operation
+                depositor = integer(raw_depositor, f"{label} depositor")
+                beneficiary = integer(raw_beneficiary, f"{label} beneficiary")
+                asset = integer(raw_asset, f"{label} asset")
+                amount = integer(raw_amount, f"{label} amount")
+                if phase != "ready":
+                    expected = "n"
+                elif vault in (depositor, beneficiary):
+                    expected = "v"
+                elif amount == 0:
+                    expected = "z"
+                elif depositor >= accounts or beneficiary >= accounts or asset >= assets:
+                    expected = "u"
+                elif amount > balances[depositor][asset]:
+                    expected = "i"
+                else:
+                    expected = "o"
+                require(outcome == expected,
+                        f"{label} open {index}: expected {expected!r}, received {outcome!r}")
+                if outcome == "o":
+                    typed_move(typed, balances, depositor, vault, asset, amount, f"{label} open {index}")
+                    transfer_count += 1
+                    record = (depositor, beneficiary, asset, amount)
+                    phase = "pending"
+
+            elif kind in ("release", "cancel"):
+                expected = "o" if phase == "pending" else "p"
+                require(outcome == expected,
+                        f"{label} {kind} {index}: expected {expected!r}, received {outcome!r}")
+                if outcome == "o":
+                    depositor, beneficiary, asset, amount = record
+                    recipient = beneficiary if kind == "release" else depositor
+                    typed_move(typed, balances, vault, recipient, asset, amount,
+                               f"{label} {kind} {index}")
+                    transfer_count += 1
+                    phase = "released" if kind == "release" else "cancelled"
+            else:
+                raise AssertionError(f"{label}: unsupported operation {kind!r}")
+
+        require(episode.get("phase") == phase, f"{label}: final phase mismatch")
+        expected_balances = parse_balance_matrix(episode.get("final"), accounts, assets, label)
+        require(expected_balances == balances, f"{label}: final balance replay mismatch")
+        for asset in range(assets):
+            typed.check(
+                "holders4_identity",
+                balances[0][asset], balances[1][asset], balances[2][asset], balances[3][asset],
+                issued[asset],
+            )
+            pending = record[3] if phase == "pending" and record and record[2] == asset else 0
+            typed.check("vault3_identity", pending, 0, 0, balances[vault][asset])
+
+    def replay_pooled(document: dict, with_disputes: bool, corpus_name: str) -> int:
+        nonlocal total_operations, transfer_count
+        accounts = integer(document.get("accounts"), f"{corpus_name} account count")
+        assets = integer(document.get("assets"), f"{corpus_name} asset count")
+        ids = integer(document.get("ids"), f"{corpus_name} escrow ID count")
+        episodes = document.get("episodes")
+        require(accounts == 4 and assets == 2 and ids == 3
+                and isinstance(episodes, list) and len(episodes) == 1500,
+                f"{corpus_name} corpus shape changed")
+        for episode_index, episode in enumerate(episodes):
+            label = f"{corpus_name} episode {episode_index}"
+            vault = integer(episode.get("vault"), f"{label} vault")
+            deadlines = [integer(value, f"{label} deadline") for value in episode.get("deadlines", [])]
+            now = integer(episode.get("start"), f"{label} start time")
+            require(vault < accounts and len(deadlines) == ids,
+                    f"{label}: invalid vault or deadline schedule")
+            balances = [[0 for _ in range(assets)] for _ in range(accounts)]
+            issued = [0 for _ in range(assets)]
+            records = {}
+            filings = {}
+            operations, outcomes = episode.get("ops"), episode.get("outcomes")
+            require(isinstance(operations, list) and isinstance(outcomes, str)
+                    and len(operations) == len(outcomes), f"{label}: operations/outcomes mismatch")
+
+            for index, operation in enumerate(operations):
+                total_operations += 1
+                kind, outcome = operation[0], outcomes[index]
+                if kind == "issue":
+                    _, raw_account, raw_asset, raw_amount = operation
+                    account = integer(raw_account, f"{label} issue account")
+                    asset = integer(raw_asset, f"{label} issue asset")
+                    amount = integer(raw_amount, f"{label} issue amount")
+                    require(account < accounts and asset < assets and account != vault and outcome == "o",
+                            f"{label}: invalid issue event")
+                    before = balances[account][asset]
+                    balances[account][asset] += amount
+                    issued[asset] += amount
+                    typed.check("increase_identity", before, amount, balances[account][asset])
+
+                elif kind == "open":
+                    _, raw_id, raw_depositor, raw_beneficiary, raw_asset, raw_amount = operation
+                    escrow_id = integer(raw_id, f"{label} open ID")
+                    depositor = integer(raw_depositor, f"{label} depositor")
+                    beneficiary = integer(raw_beneficiary, f"{label} beneficiary")
+                    asset = integer(raw_asset, f"{label} asset")
+                    amount = integer(raw_amount, f"{label} amount")
+                    if with_disputes and escrow_id in filings:
+                        expected = "x"
+                    elif escrow_id >= ids:
+                        expected = "w"
+                    elif escrow_id in records:
+                        expected = "k"
+                    elif now >= deadlines[escrow_id]:
+                        expected = "d"
+                    elif vault in (depositor, beneficiary):
+                        expected = "v"
+                    elif amount == 0:
+                        expected = "z"
+                    elif depositor >= accounts or beneficiary >= accounts or asset >= assets:
+                        expected = "u"
+                    elif amount > balances[depositor][asset]:
+                        expected = "i"
+                    else:
+                        expected = "o"
+                    require(outcome == expected,
+                            f"{label} open {index}: expected {expected!r}, received {outcome!r}")
+                    if outcome == "o":
+                        typed_move(typed, balances, depositor, vault, asset, amount,
+                                   f"{label} open {index}")
+                        transfer_count += 1
+                        records[escrow_id] = [depositor, beneficiary, asset, amount, "pending"]
+
+                elif kind == "advance":
+                    next_time = integer(operation[1], f"{label} next time")
+                    expected = "t" if next_time <= now else "o"
+                    require(outcome == expected,
+                            f"{label} advance {index}: expected {expected!r}, received {outcome!r}")
+                    if outcome == "o":
+                        now = next_time
+
+                elif kind == "dispute" and with_disputes:
+                    escrow_id = integer(operation[1], f"{label} dispute ID")
+                    principal = integer(operation[2], f"{label} dispute principal")
+                    claimant = integer(operation[3], f"{label} claimant")
+                    if escrow_id >= ids or escrow_id not in records:
+                        expected = "w"
+                    elif records[escrow_id][4] != "pending":
+                        expected = "n"
+                    elif now >= deadlines[escrow_id]:
+                        expected = "d"
+                    elif escrow_id in filings:
+                        expected = "a"
+                    elif claimant not in (records[escrow_id][0], records[escrow_id][1]):
+                        expected = "c"
+                    else:
+                        expected = "o"
+                    require(outcome == expected,
+                            f"{label} dispute {index}: expected {expected!r}, received {outcome!r}")
+                    if outcome == "o":
+                        filings[escrow_id] = [principal, claimant, now]
+
+                elif kind in ("release", "cancel", "expire"):
+                    escrow_id = integer(operation[1], f"{label} settlement ID")
+                    if with_disputes and escrow_id in filings:
+                        expected = "x"
+                    elif escrow_id >= ids or escrow_id not in records:
+                        expected = "w"
+                    elif records[escrow_id][4] != "pending":
+                        expected = "n"
+                    elif kind == "expire" and now < deadlines[escrow_id]:
+                        expected = "e"
+                    elif kind != "expire" and now >= deadlines[escrow_id]:
+                        expected = "d"
+                    else:
+                        expected = "o"
+                    require(outcome == expected,
+                            f"{label} {kind} {index}: expected {expected!r}, received {outcome!r}")
+                    if outcome == "o":
+                        depositor, beneficiary, asset, amount, _ = records[escrow_id]
+                        recipient = beneficiary if kind == "release" else depositor
+                        typed_move(typed, balances, vault, recipient, asset, amount,
+                                   f"{label} {kind} {index}")
+                        transfer_count += 1
+                        records[escrow_id][4] = {
+                            "release": "released",
+                            "cancel": "cancelled",
+                            "expire": "expired",
+                        }[kind]
+                else:
+                    raise AssertionError(f"{label}: unsupported operation {kind!r}")
+
+            phases = [records[i][4] if i in records else "none" for i in range(ids)]
+            require(episode.get("now") == now and episode.get("phases") == phases,
+                    f"{label}: final clock or phase replay mismatch")
+            expected_balances = parse_balance_matrix(episode.get("final"), accounts, assets, label)
+            require(expected_balances == balances, f"{label}: final balance replay mismatch")
+            if with_disputes:
+                final_filings = [filings.get(i) for i in range(ids)]
+                require(episode.get("filings") == final_filings,
+                        f"{label}: final dispute filings mismatch")
+
+            for asset in range(assets):
+                typed.check(
+                    "holders4_identity",
+                    balances[0][asset], balances[1][asset], balances[2][asset], balances[3][asset],
+                    issued[asset],
+                )
+                pending = [
+                    records[i][3] if i in records and records[i][4] == "pending"
+                    and records[i][2] == asset else 0
+                    for i in range(ids)
+                ]
+                typed.check("vault3_identity", pending[0], pending[1], pending[2], balances[vault][asset])
+
+        return len(episodes)
+
+    timelock_count = replay_pooled(timelock, False, "timelock")
+    dispute_count = replay_pooled(disputes, True, "dispute")
+    return len(episodes), timelock_count, dispute_count, total_operations + transfer_count
+
 
 
 def sum_expression(values: list[int]):
@@ -472,11 +976,13 @@ def main() -> int:
             f"expected ARITHION {ARITHION_VERSION}, found {installed_version}")
 
     typed = TypedFinancialArithmetic()
-    ledger_assets, founder_vectors = verify_ledger_snapshots(typed)
+    ledger_operations, founder_vectors = verify_ledger_operations(typed)
 
     audit = CertificateAudit()
     migration_count = verify_migration(audit, typed)
-    fee_count = verify_fees(audit, typed)
+    fee_operations, fee_count = verify_fees(audit, typed)
+    escrow_episodes, timelock_episodes, dispute_episodes, escrow_work = verify_escrow_corpora(typed)
+    negative_controls = typed.negative_controls()
     genesis_count = verify_genesis(audit, typed)
     (
         integrated_episodes,
@@ -489,10 +995,16 @@ def main() -> int:
     print(f"ARITHION_VERSION={installed_version}")
     print(f"ARITHION_REVISION={ARITHION_REVISION}")
     print("ARITHION_SOURCE_LANGUAGE=PASS")
-    print(f"TYPED_LEDGER_ASSETS={ledger_assets}")
+    print(f"TYPED_LEDGER_OPERATIONS={ledger_operations}")
     print(f"TYPED_FOUNDER_VECTORS={founder_vectors}")
     print(f"MIGRATION_CERTIFICATES={migration_count}")
+    print(f"FEE_OPERATIONS_REPLAYED={fee_operations}")
     print(f"FEE_CERTIFICATES={fee_count}")
+    print(f"ESCROW_EPISODES_REPLAYED={escrow_episodes}")
+    print(f"TIMELOCK_EPISODES_REPLAYED={timelock_episodes}")
+    print(f"DISPUTE_EPISODES_REPLAYED={dispute_episodes}")
+    print(f"ESCROW_AND_LOCK_OPERATIONS={escrow_work}")
+    print(f"NEGATIVE_CONTROLS_REJECTED={negative_controls}")
     print(f"GENESIS_CERTIFICATES={genesis_count}")
     print(f"INTEGRATED_EPISODES={integrated_episodes}")
     print(f"INTEGRATED_REQUESTS={integrated_requests}")

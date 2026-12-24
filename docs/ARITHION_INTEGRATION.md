@@ -142,3 +142,38 @@ paths. The Python source compiler/evaluator is executable and tested, but
 its arbitrary-input refinement to the Lean source-language model is not yet
 proved. A successful source-language run is not by itself a Lean theorem or
 a kernel-checked proof object.
+
+
+## Operation-level arithmetic and double-entry checks
+
+The typed source module also defines balance increase/decrease identities,
+two-account conservation and a signed journal balance identity. The verifier
+now replays the complete 3,000-operation holder-ledger trace, including each
+accepted transfer, issue and burn, and checks supply and holder reconciliation
+after every operation and at each stored checkpoint.
+
+The 4,000-operation fee trace is replayed in full. Every accepted fee is
+decomposed into net and fee, each non-self transfer leg is checked against its
+before/after balances, and each leg is checked as a signed debit plus credit
+equal to zero. The verifier also checks every operation's outcome code,
+rejected-operation atomicity, checkpoints and final balances.
+
+The standalone escrow, pooled time-lock and dispute-freeze corpora are each
+replayed over all 1,500 episodes. Successful deposits and settlements are
+checked as exact source/destination balance moves; final holder balances are
+reconciled against issued amounts, and the escrow vault is checked against
+the exact pending amount for each asset. The time-lock and dispute replays
+also check deadlines, monotone clock transitions, final phases and permanent
+dispute filings. The dispute replay rejects settlement of a frozen record.
+
+Eleven deliberately incorrect arithmetic inputs are negative controls. The
+typed evaluator must return false for each altered balance, supply, fee,
+migration, genesis, vault or signed-journal identity. This tests rejection
+behavior in addition to successful examples.
+
+The signed source-language checks validate the arithmetic of actual transfer
+legs. The abstract per-asset JournalEntry and postJournal preservation theorem
+remain in SIRM/Accounting.lean; the repository still does not expose a
+standalone production journal-posting engine or a journal event trace.
+Authorization, signatures, concurrency, persistence and the Rust/Lean
+refinement boundary remain separate concerns.

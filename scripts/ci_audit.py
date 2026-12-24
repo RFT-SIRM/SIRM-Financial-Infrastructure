@@ -398,9 +398,19 @@ def docs_and_ci_topology():
     need("class TypedFinancialArithmetic" in arithion_script and
          "SOURCE_LANGUAGE_CALLS=" in arithion_script,
          "typed source-language execution is not reported")
+    need("def verify_ledger_operations" in arithion_script and
+         "def verify_escrow_corpora" in arithion_script,
+         "operation-level ledger or escrow replay is absent")
+    need("NEGATIVE_CONTROLS_REJECTED=" in arithion_script and
+         "typed.negative_controls()" in arithion_script,
+         "ARITHION source formulas lack negative controls")
+    need("journal_balance_identity" in arithion_script and
+         "typed.check_signed" in arithion_script,
+         "signed double-entry transfer checks are absent")
     for declaration in (
-        "fn fee_identity", "fn supply_identity", "fn holders4_identity",
-        "fn migration_identity", "fn migration_step_identity",
+        "fn increase_identity", "fn decrease_identity", "fn transfer_pair_identity",
+        "fn journal_balance_identity", "fn fee_identity", "fn supply_identity",
+        "fn holders4_identity", "fn migration_identity", "fn migration_step_identity",
         "fn genesis_identity", "fn vault3_identity",
     ):
         need(declaration in arithion_source,
