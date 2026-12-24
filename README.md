@@ -4,11 +4,19 @@
 </p>
 
 <p align="center">
-  <a href="docs/FORMALIZATION_STATUS.md"><img src="badges/01-sirm-protocol.svg" width="148" height="30" alt="SIRM financial protocol normative Lean 4 model"></a>&nbsp;&nbsp;\n  <a href="SIRM/Accounting.lean"><img src="badges/02-double-entry-ledger.svg" width="148" height="30" alt="Double-entry accounting with per-asset balanced journals"></a>&nbsp;&nbsp;\n  <a href="SIRM/HolderAccountingBridge.lean"><img src="badges/03-supply-reconciliation.svg" width="148" height="30" alt="Holder and general-ledger subledger reconciliation with outstanding supply"></a>&nbsp;&nbsp;\n  <a href="SIRM/AccountControl.lean"><img src="badges/04-dual-authorization.svg" width="148" height="30" alt="Separate account control and exact operation grant required for authorization"></a>&nbsp;&nbsp;\n  <a href="SIRM/AssetUnits.lean"><img src="badges/05-typed-asset-model.svg" width="148" height="30" alt="Finite typed account and asset registries with exact integer base units"></a>
+  <a href="docs/FORMALIZATION_STATUS.md"><img src="badges/01-sirm-protocol.svg" width="148" height="30" alt="SIRM financial protocol normative Lean 4 model"></a>&nbsp;&nbsp;
+  <a href="SIRM/Accounting.lean"><img src="badges/02-double-entry-ledger.svg" width="148" height="30" alt="Double-entry accounting with per-asset balanced journals"></a>&nbsp;&nbsp;
+  <a href="SIRM/HolderAccountingBridge.lean"><img src="badges/03-supply-reconciliation.svg" width="148" height="30" alt="Holder and general-ledger subledger reconciliation with outstanding supply"></a>&nbsp;&nbsp;
+  <a href="SIRM/AccountControl.lean"><img src="badges/04-dual-authorization.svg" width="148" height="30" alt="Separate account control and exact operation grant required for authorization"></a>&nbsp;&nbsp;
+  <a href="SIRM/AssetUnits.lean"><img src="badges/05-typed-asset-model.svg" width="148" height="30" alt="Finite typed account and asset registries with exact integer base units"></a>
 </p>
 
 <p align="center">
-  <a href="docs/TOKENOMICS.md"><img src="badges/06-genesis-policy.svg" width="148" height="30" alt="One-time selected genesis founder allocation policy rate of 1.309 percent"></a>&nbsp;&nbsp;\n  <a href="SIRM/AuthorizedAssetMigration.lean"><img src="badges/07-atomic-migration.svg" width="148" height="30" alt="Authorized atomic cross-network migration using rational rates and carried residuals"></a>&nbsp;&nbsp;\n  <a href="SIRM/FinancialTransactionEnvelope.lean"><img src="badges/08-replay-protection.svg" width="148" height="30" alt="Global per-principal nonce and typed transaction receipts with exact retry handling"></a>&nbsp;&nbsp;\n  <a href="docs/FORMALIZATION_STATUS.md"><img src="badges/09-escrow-disputes.svg" width="148" height="30" alt="Integrated escrow vault, time-lock and first-stage dispute freeze formalization"></a>&nbsp;&nbsp;\n  <a href="LICENSE"><img src="badges/10-business-source-license.svg" width="148" height="30" alt="Business Source License 1.1 with change date 2030-11-23"></a>
+  <a href="docs/TOKENOMICS.md"><img src="badges/06-genesis-policy.svg" width="148" height="30" alt="One-time selected genesis founder allocation policy rate of 1.309 percent"></a>&nbsp;&nbsp;
+  <a href="SIRM/AuthorizedAssetMigration.lean"><img src="badges/07-atomic-migration.svg" width="148" height="30" alt="Authorized atomic cross-network migration using rational rates and carried residuals"></a>&nbsp;&nbsp;
+  <a href="SIRM/FinancialTransactionEnvelope.lean"><img src="badges/08-replay-protection.svg" width="148" height="30" alt="Global per-principal nonce and typed transaction receipts with exact retry handling"></a>&nbsp;&nbsp;
+  <a href="docs/FORMALIZATION_STATUS.md"><img src="badges/09-escrow-disputes.svg" width="148" height="30" alt="Integrated escrow vault, time-lock and first-stage dispute freeze formalization"></a>&nbsp;&nbsp;
+  <a href="LICENSE"><img src="badges/10-business-source-license.svg" width="148" height="30" alt="Business Source License 1.1 with change date 2030-11-23"></a>
 </p>
 
 **The normative financial-state and accounting specification for SIRM Protocol, formalized in Lean 4.**
