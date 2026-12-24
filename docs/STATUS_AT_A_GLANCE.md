@@ -1,9 +1,15 @@
-# Status at a glance (25 November 2026)
+# Status at a glance (updated 24 December 2026; detailed source inventory dated 25 November 2026)
 
 A build report: which floors stand, what holds each one up and what was run to check it. Every line says what checked
 it: Lean proofs, Rust tests, Python references, trace replay, CI, or the review of 25 November 2026
 ([REVIEW_2026-11-25](REVIEW_2026-11-25.md)). A statement is repeated in full, with its limits, in the document it
 links to.
+
+## Update — 24 December 2026: ARITHION financial audit
+
+PR #141 merged as 82af287ff4d4747865a1fc760ce7c878faa81c36. Its required CI run #316 passed all 20 jobs. The Rust job checks out ARITHION v0.2.1 at the immutable revision 57f6454d4caecd32f795beae703561c881d8bdf8, compiles and evaluates arithion/financial_core.ar, and verifies 8,715 exact arithmetic certificates through both proof-object verifier paths (17,430 acceptances). The run reported 124,472 typed source-language calls, 702 integrated snapshots, and 49 deliberate negative-time rejection cases.
+
+The audit covers committed financial traces and snapshots. It does not prove arbitrary-input correctness of the ARITHION compiler/evaluator, individual Rust transitions for every possible input, or Rust-to-Lean refinement. It does not change the normative Lean model, Rust transaction semantics, or wire formats. See [ARITHION integration](ARITHION_INTEGRATION.md) for the exact certificate scope and trust boundary.
 
 ## What stands
 
@@ -14,6 +20,7 @@ links to.
 | 3. Reference machine | `rust/sirm-codec`: eleven operations behind one pipeline (`integrated::Machine`). It takes its nonce decision, checked sums and differences, migration arithmetic and the four balance checks from the proved core | Rust against independent Python traces, seeded fuzz, adversarial stress test (CI: 180,000 requests; extended run: 9 million) |
 | 4. Wire layer | Request encoding v2, signed request v3 (Ed25519 with strict verification; ML-DSA and hybrid wires are refused, no verifier chosen), state commitment v6 | The 15 committed vector files are reproduced byte for byte by the Python references; Rust conformance tests; signature stress test (CI: 125,000 bit flips; extended run: 2.5 million) |
 | 5. Gate | 20 required checks on `main` | Lean build and tests, Rust fmt, clippy and tests, Refinement build, 17 static audits |
+| 6. Independent arithmetic audit | Pinned ARITHION v0.2.1 executes typed financial formulas and checks 8,715 exact certificates from committed corpora | PR #141 CI run #316; two separate proof-object verifier paths; finite arithmetic evidence only |
 
 ## Review of 25 November 2026
 

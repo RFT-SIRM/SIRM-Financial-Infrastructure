@@ -1,7 +1,8 @@
-//! The decision core of `sirm_codec::keys::{keys_distinct, threshold_accepts}` without closures,
-//! iterators or collections, so that Charon and Aeneas can extract it to Lean
-//! (see `refinement/README.md`). The refinement proof is a separate step and is NOT done yet: this crate
-//! only fixes the shape of the code that will be proved against `SIRM/ThresholdAuth.lean`.
+//! The loop-only decision core called by `sirm_codec` for threshold/key checks, nonce decisions,
+//! migration arithmetic, and checked integer operations. Charon/Aeneas extracts this crate to Lean;
+//! ten specifications of the extracted functions are proved in `refinement/lean` and checked in CI
+//! (see `refinement/README.md`). The translation is trusted, and the surrounding financial machine
+//! remains covered by differential tests rather than an end-to-end Rust-to-Lean refinement proof.
 //!
 //! `valid[i]` says that the signature set holds a verified signature for index `i` under a permitted
 //! suite; the caller computes it (the verifier is abstract in the Lean model).

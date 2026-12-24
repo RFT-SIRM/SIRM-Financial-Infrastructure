@@ -1,15 +1,15 @@
 # Roadmap and Completion Gates
 
-**Verified baseline:** `main` is at `85f69841b13d9ff62604685e158449904f15c3eb` (PR #31). PRs #26–#31 each passed all 18 GitHub Actions jobs on the PR head before squash merge: one Lean build/theorem-test job and 17 static audits. Earlier escrow milestones (PR #23 time locks, PR #24 dispute freeze) are recorded below.
+**Verified baseline for this roadmap update:** `main` contains merge commit `82af287ff4d4747865a1fc760ce7c878faa81c36` (PR #141, 24 December 2026). The protected branch requires 20 checks: Lean, Rust, Refinement, and 17 static audits. PR #141 passed all 20 checks on its head before merge; the pinned ARITHION audit runs inside the Rust job.
 
-**Status rule:** [x] means the stated scope exists in the Lean model and passed the recorded CI gate. It does not mean a production implementation or external service exists.
+**Status rule:** [x] means the stated scope exists in the repository in the documented form and passed its stated CI/test gate. It does not mean the work is a production implementation or an external service exists.
 
 ## Phase 0 — formal development foundation
 - [x] Establish SIRM/RFT naming and repository boundaries.
 - [x] Pin Lean and Mathlib; configure the SIRM library and theorem-level test driver.
-- [x] Configure PR CI: one Lean job and 17 static audits.
+- [x] Configure PR CI: one Lean job, one Rust job, one Refinement job, and 17 static-audit jobs; all 20 checks are required on main.
 - [ ] Add a dedicated Lean linter driver.
-- [ ] Add runtime/property tests when an executable reference implementation exists.
+- [x] Add deterministic reference-machine regression and adversarial property tests; persistent node-runtime and crash/recovery tests remain open until a durable runtime exists.
 
 ## Phase 1 — financial accounting kernel
 
@@ -33,16 +33,17 @@
 - [x] Multiple concurrent escrow IDs, aggregate per-asset pending liabilities, and exact reconciliation to the designated vault-holder balance and mapped GL subledger.
 - [x] Abstract escrow expiry/time locks: fixed per-ID deadlines, monotone discrete time, pre-deadline release/cancel guards, and a separately authorized post-deadline refund recorded as `expired`, preserving vault/GL/pool backing. Wall-clock binding and scheduler liveness remain open.
 
-### Merged in PR #24
-- [x] First-stage escrow dispute intake/freeze (PR #24; all 18 checks passed on the merged commit). An authorized claimant can flag a pending escrow before its deadline; release, voluntary cancellation, and timeout expiry are then blocked for that ID while funds remain in the pooled vault. Adjudication, evidence verification, appeals, and outcome-specific settlement remain open.
+### Dispute lifecycle formalized
+- [x] First-stage escrow dispute intake/freeze (PR #24). An authorized claimant can flag a pending escrow before its deadline; release, voluntary cancellation, and timeout expiry are then blocked for that ID while funds remain in the pooled vault.
+- [x] Accounting-only dispute resolution: an explicit resolve grant selects payment to the beneficiary or depositor, consumes the filing, and pays the exact escrow amount from the vault once. This proves accounting behavior, not arbiter identity, evidence quality, fairness, or appeal rights.
 
 ### Still open
-- [ ] Dispute adjudication, evidence validation/provenance, outcome-specific beneficiary/refund settlement, appeals, and reversal policy.
+- [ ] Dispute adjudication policy, evidence validation/provenance, arbiter identity and qualification, criteria for selecting the beneficiary or depositor, appeals, and reversal policy.
 - [ ] External settlement evidence and finality, including the policy for reconciling external delivery with the internal escrow state.
 - [ ] Pending-pool and residual accounting beyond the migration-specific dust subledger.
 - [ ] Redemption obligations, liability accounts, reserve assumptions and supply caps.
 - [ ] Complete posting policy for custody, customer-liability and control accounts.
-- [ ] Production transaction execution: canonical bytes/hashing, signatures/thresholds, expiry, persisted nonce/receipt storage for remaining failure classes, deterministic event/error schemas, rollback and crash recovery. The abstract Lean model covers successful receipts plus cached authorization and insufficient-funds denials, but not expiry/signature/other failure classes or a persisted runtime implementation.
+- [ ] Production transaction execution: adopt the current reference wire proposals, decide transaction expiry and signer/threshold policy, persist nonce/receipt storage, define deterministic event/error schemas, and specify concurrency, rollback, and crash recovery. The Rust integrated processor is an in-memory reference machine; it is not a durable production runtime. The Lean envelope covers successful receipts plus cached authorization and insufficient-funds denials, not every runtime failure class.
 - [ ] Asset-collision, route-change and migration-failure policies.
 
 ## Phase 2 — protocol-level semantics
@@ -53,12 +54,18 @@
 - [ ] Verify that new operations compose without weakening existing invariants.
 
 ## Phase 3 — deterministic Rust reference implementation
-- [ ] Implement the stabilized state-transition model separately in Rust. Partial: holdings-level ports with differential tests exist (`rust/sirm-codec`: envelope policy, ledger core, authorization/account control, integrated processor, fees, escrow, time-locks, dispute freeze, asset migration, typed registry with the issuance gate); the network-distinctness proofs of migration, the Lean proof-carrying machine structure and everything above the holdings level are not ported.
-- [ ] Define canonical transaction and state serialization. Partial: request encoding v0 is a proposal with a Python reference, Lean round-trip/injectivity theorems for a bounded request record, and a Rust codec; adoption, expiry and state commitments are open. A signed request layer v0 (chain id and Ed25519, `engineering/canonical_encoding/SPEC_signed_request_v0.md`) is a proposal with a Python reference and Rust implementation; key management and thresholds are open. State commitment v0 (`engineering/canonical_encoding/SPEC_state_commitment_v0.md`) is a sparse Merkle tree proposal over balances, supply and nonces with a Python reference and Rust implementation; other modules are not committed. Receipt encoding v0 is a separate proposal (`engineering/canonical_encoding/SPEC_receipt_v0.md`) with a Python reference and Rust codec, not adopted and without Lean theorems.
-- [x] Rust reference codec for request encoding v0 with conformance tests against the shared Python vectors (`rust/sirm-codec`; proposal level; checked by the `Rust` CI job).
-- [ ] Use checked integer arithmetic and deterministic failure behavior. Partial: the ported modules use checked `u128` and validate before writing; the bounded-width extension of Lean's unbounded `Nat` is documented per module and not proved.
-- [ ] Add differential tests against Lean examples, plus property, fuzz, replay and migration tests. Partial: seeded differential traces against independent Python references run in CI for every ported module; Lean-example extraction, fuzzing and crash/replay campaigns are open.
-- [ ] Document Lean-to-Rust refinement/conformance and obtain independent review.
+
+### Implemented and checked
+- [x] Integrated reference machine with eleven operations: transfer, issue, burn, escrow open/release/cancel/expire, dispute, time advance, migration, and resolve. The Rust implementation is checked against the independent Python reference; the committed base and resolution traces are also replayed through the Lean model in CI.
+- [x] Reference wire formats and vectors: request encoding v2, signed request v3, and state commitment v6 cover the eleven-operation machine. Rust verifies Ed25519 signatures and rejects ML-DSA/hybrid suites as unavailable; these formats remain reference proposals, not a deployed or adopted network protocol.
+- [x] Checked u128 arithmetic and deterministic rejection are used in the Rust reference machine. The separate Aeneas refinement package proves ten helper specifications for the extracted rust/sirm-keys-core functions; SIRM.BoundedAmounts models the u128 ceiling in Lean. This does not prove the whole Rust machine.
+- [x] Differential evidence includes Python/Rust traces, Lean replay of 52,953 requests over 702 integrated episodes, and adversarial machine testing (180,000 requests in CI; a 9-million-request extended run is recorded). ARITHION v0.2.1 independently checks 8,715 exact arithmetic certificates from the committed corpora through two verifier paths.
+
+### Still open
+- [ ] Full Rust-to-Lean refinement: the integrated cache, authorization, validation, state writes, receipts, and bookkeeping are not covered by end-to-end refinement proofs; they remain covered by differential tests. The Aeneas translation itself is trusted.
+- [ ] Extend the proved decision core to the 256-bit arithmetic used by the migration invariant check. In particular, mul_wide and its paired add_wide operation in integrated.rs are not yet in rust/sirm-keys-core or covered by the Aeneas specifications. The next narrow proof target is to establish that these two-word operations implement the corresponding natural-number product and sum.
+- [ ] Define durable runtime semantics: persistent nonce/receipt storage, cache retention or rate limits, transaction expiry, concurrent execution, and crash recovery. The response cache is currently unbounded; no eviction policy is selected.
+- [ ] Complete independent security and implementation review. The recorded November review is not an independent third-party audit.
 
 ## Phase 4 — RFT Network
 - [ ] Specify deterministic execution, block format and state commitments.
@@ -79,15 +86,15 @@ No consensus algorithm or production network is claimed as selected or deployed 
 No public token sale, customer deposits, real-money settlement or mainnet launch before the relevant legal, custody, reserve, security, implementation and operational gates are independently satisfied.
 
 ## Recommended execution order
-1. Complete open accounting semantics: formalize dispute adjudication, evidence validation/provenance, outcome-specific beneficiary/refund settlement, appeals and reversal policy; then address redemption obligations, reserve assumptions, liability accounts and complete custody/customer-liability postings. Dispute intake/freeze, concurrent escrow IDs, pooled vault/GL reconciliation and discrete expiry guards are formalized. Wall-clock binding and timeout scheduler liveness remain open. Fee tariff policy and non-holder revenue classification remain open.
-2. Complete the transaction envelope's remaining semantics (canonical encoding and hashing, signature/threshold rules, expiry, cached responses for other deterministic failures, and deterministic failure schemas), then refine it to a persisted runtime processor.
-3. Implement and test Rust against the stabilized Lean model.
-4. Build a single-node development network; only then design and test consensus.
+1. Extend the Aeneas proof core to the wide multiplication/addition used by the integrated migration invariant; then continue expanding the Lean-to-Rust refinement boundary beyond the ten currently proved helper specifications.
+2. Decide the remaining accounting policy: arbiter identity and evidence provenance, adjudication, appeals, reversal, external settlement finality, reserves, redemption, liability accounts, and complete custody/customer-liability postings. Resolve currently provides only a granted accounting transition; it does not decide a fair outcome.
+3. Select a bounded response-cache retention/rate-limit policy and complete persisted nonce/receipt storage, transaction expiry, deterministic failure schemas, concurrency, rollback, and crash recovery. Do not introduce eviction before its replay semantics are specified.
+4. Build a single-node development network only after the financial model, runtime semantics, and implementation evidence are sufficiently closed; only then design and test consensus.
 5. Proceed to institutional pilots and production gates only after independent reviews.
 
 A network cannot repair an incomplete accounting model, and consensus cannot establish the correctness of an underspecified financial transition.
 
 
-Escrow formalization is layered: `EscrowAccounting` proves the single-record authorized lifecycle; `EscrowRegistry` adds concurrent, permanently allocated IDs; `EscrowPooledReserve` derives aggregate pending obligations by asset; `EscrowFinancialIntegration` proves those obligations equal the designated vault-holder balance and mapped GL subledger; `EscrowTimeLocks` adds discrete per-ID deadlines and timeout refunds; and `EscrowDisputes` adds a first-stage authorized dispute freeze. Dispute adjudication, evidence verification, appeals, outcome-specific settlement, external settlement finality, reversals and production persistence/idempotency remain open.
-- [ ] Integrated state machine: proposal only (`docs/INTEGRATED_STATE_MACHINE_PROPOSAL.md`): one shared ledger and one request pipeline for transfer, issue, burn, escrow, time and migration, in steps I1 to I5. Steps I1 and I2 exist: an independent Python reference with seeded traces (`scripts/integrated_machine_reference.py`, `engineering/ledger_core/results/integrated_trace_v0.json`) and a Rust port (`rust/sirm-codec/src/integrated.rs`) checked outcome by outcome; the old processor is reproduced byte for byte. Step I3 (request encoding v1 for all ten operations, `engineering/canonical_encoding/SPEC_request_v1.md`) also exists, and so does the single state commitment v5 for the integrated machine (`engineering/canonical_encoding/SPEC_state_commitment_v5.md`, step I4); signed request v2 that carries request v1 (`engineering/canonical_encoding/SPEC_signed_request_v2.md`; Rust verifies Ed25519 only, post-quantum wires are refused for lack of a verifier) and the Lean model of the request pipeline (`SIRM/IntegratedPipeline.lean`, generic, step I5 partial) exist; the concrete Lean ledger slice (`SIRM/IntegratedLedger.lean`: conservation, vault backing, the migration equation, frozen disputed escrows and monotone time for all ten operations, natural-number amounts) exists; authorization in that Lean model is proved (deny by default, no debit without control, time, filing and mint only by grant; PR #75), the `u128` ceiling is added to it in `SIRM/BoundedAmounts.lean` (PR #77, with a differential test against the Rust machine in PR #78), and the escrow and migration ports in Rust still keep their own ledgers.
+Escrow formalization is layered: `EscrowAccounting` proves the single-record authorized lifecycle; `EscrowRegistry` adds concurrent, permanently allocated IDs; `EscrowPooledReserve` derives aggregate pending obligations by asset; `EscrowFinancialIntegration` proves those obligations equal the designated vault-holder balance and mapped GL subledger; `EscrowTimeLocks` adds discrete per-ID deadlines and timeout refunds; and `EscrowDisputes` adds a first-stage authorized dispute freeze. `IntegratedLedger.resolve` adds a grant-protected, accounting-only payout to the beneficiary or depositor. Arbiter identity, evidence verification, appeal and reversal policy, external settlement finality, and production persistence/idempotency remain open.
+- [x] Integrated state machine: one shared Rust reference ledger and request pipeline cover eleven operations, with Python reference traces, a concrete Lean ledger model (SIRM/IntegratedLedger.lean), generic Lean request-pipeline theorems, the u128 bounds layer, and CI replay of the committed integrated traces through Lean. Request encoding v2, signed request v3, and state commitment v6 cover resolve. This is substantial model and differential evidence, not an end-to-end Rust-to-Lean refinement proof; the machine-wide refinement remains open.
 - [ ] Post-quantum security architecture: a proposal exists (`docs/POST_QUANTUM_SECURITY_ARCHITECTURE.md`, `docs/PQ_DECISIONS_PROPOSED.md`), not adopted and not reviewed; no implementation. Phases P1 to P5 and their gates are listed there. P1 has started (Lean abstract models `SIRM/SignatureSuite.lean` and, for P2 key transitions, `SIRM/KeyRegistry.lean`, `SIRM/ThresholdAuth.lean` and `SIRM/RecoveryDelay.lean` and the generic `SIRM/AuthenticatedStep.lean` also exist; state commitment v1 adds the key and suite registries and a protocol header in Python and Rust, still a partial root; a Rust port of the key lifecycle, recovery delay and threshold models, checked differentially against Python, exists in `rust/sirm-codec/src/keys.rs`): signed request v1 (suite registry, ML-DSA-65, hybrid) is a Python-only proposal (`engineering/canonical_encoding/SPEC_signed_request_v1.md`). P3 evaluation recorded in `docs/PQ_RUST_LIBRARY_EVALUATION.md` (RustCrypto `ml-dsa` 0.1.2 and `aws-lc-rs` 1.19.0 both verify the frozen ML-DSA-65 vectors; verification only, no library chosen, no dependency added).
