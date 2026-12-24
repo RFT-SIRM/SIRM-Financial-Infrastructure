@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="34" viewBox="0 0 168 34" role="img" aria-labelledby="title desc">
+  <title id="title">ATOMIC MIGRATION</title>
+  <desc id="desc">Authorized atomic cross-network migration using rational rates and carried residuals</desc>
+  <defs>
+    <linearGradient id="panel6" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17263D"/>
+      <stop offset="1" stop-color="#0B1423"/>
+    </linearGradient>
+    <linearGradient id="rim6" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF8294" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#FF8294" stop-opacity=".26"/>
+    </linearGradient>
+  </defs>
+  <rect x=".6" y=".6" width="166.8" height="32.8" rx="8" fill="url(#panel6)" stroke="url(#rim6)" stroke-width="1"/>
+  <path d="M9 1.3H159" stroke="#FFFFFF" stroke-opacity=".07" stroke-width=".7"/>
+  <rect x="1.4" y="5" width="2.5" height="24" rx="1.25" fill="#FF8294"/>
+  <rect x="7.5" y="5.8" width="21.4" height="22.4" rx="7" fill="#FF8294" fill-opacity=".105" stroke="#FF8294" stroke-opacity=".52" stroke-width=".8"/>
+  <g fill="none" stroke="#FF8294" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><path d="M11.5 13h13l-3-3 M24.5 13l-3 3 M24.5 21h-13l3-3 M11.5 21l3 3" /></g>
+  <text x="34" y="14.4" fill="#F2F6FF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9" font-weight="700" letter-spacing=".2">ATOMIC MIGRATION</text>
+  <text x="34" y="24.1" fill="#AFC0D6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="6.15" font-weight="600" letter-spacing=".36">RATIONAL RATE · DUST CARRY</text>
+  <path d="M155 13.2l3.4 3.5-3.4 3.5" fill="none" stroke="#FF8294" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="34" viewBox="0 0 168 34" role="img" aria-labelledby="title desc">
+  <title id="title">ESCROW &amp; DISPUTES</title>
+  <desc id="desc">Integrated escrow vault, time-lock and first-stage dispute freeze formalization</desc>
+  <defs>
+    <linearGradient id="panel8" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17263D"/>
+      <stop offset="1" stop-color="#0B1423"/>
+    </linearGradient>
+    <linearGradient id="rim8" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9BAEFF" stop-opacity=".68"/>
+      <stop offset="1" stop-color="#9BAEFF" stop-opacity=".26"/>
+    </linearGradient>
+  </defs>
+  <rect x=".6" y=".6" width="166.8" height="32.8" rx="8" fill="url(#panel8)" stroke="url(#rim8)" stroke-width="1"/>
+  <path d="M9 1.3H159" stroke="#FFFFFF" stroke-opacity=".07" stroke-width=".7"/>
+  <rect x="1.4" y="5" width="2.5" height="24" rx="1.25" fill="#9BAEFF"/>
+  <rect x="7.5" y="5.8" width="21.4" height="22.4" rx="7" fill="#9BAEFF" fill-opacity=".105" stroke="#9BAEFF" stroke-opacity=".52" stroke-width=".8"/>
+  <g fill="none" stroke="#9BAEFF" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"><rect x="12" y="15" width="12" height="8" rx="1.8" /><path d="M14.5 15v-3a3.5 3.5 0 0 1 7 0v3 M18 18v2 M18 8.5v-1.5" /></g>
+  <text x="34" y="14.4" fill="#F2F6FF" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="9" font-weight="700" letter-spacing=".2">ESCROW &amp; DISPUTES</text>
+  <text x="34" y="24.1" fill="#AFC0D6" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="6.15" font-weight="600" letter-spacing=".36">TIME-LOCK · VAULT · DISPUTE FREEZE</text>
+  <path d="M155 13.2l3.4 3.5-3.4 3.5" fill="none" stroke="#9BAEFF" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
