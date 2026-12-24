@@ -60,16 +60,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check out pinned ARITHION v0.2.1
+        uses: actions/checkout@v4
+        with:
+          repository: RFT-SIRM/ARITHION
+          ref: 57f6454d4caecd32f795beae703561c881d8bdf8
+          path: external/ARITHION
+      - name: Install pinned ARITHION verification package
+        working-directory: .
+        run: python3 -m pip install --no-deps ./external/ARITHION
       - name: Python references regenerate the committed results unchanged
         working-directory: .
         run: |
           python3 -m pip install --quiet cryptography
           export PYTHONDONTWRITEBYTECODE=1
           for f in scripts/*.py; do
-            case "$f" in scripts/ci_audit.py) continue;; esac
+            case "$f" in scripts/ci_audit.py|scripts/arithion_finance_verify.py) continue;; esac
             python3 "$f" > /dev/null
           done
           git diff --exit-code -- engineering
+      - name: ARITHION independently verifies financial arithmetic certificates
+        working-directory: .
+        run: python3 scripts/arithion_finance_verify.py
 
   refinement:
     name: Refinement / build and proofs
