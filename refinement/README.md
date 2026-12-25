@@ -5,7 +5,7 @@ Status: **the refinement proofs are built and checked by SIRM** (`lake build` co
 `keys_distinct_spec`, `nonce_class_spec`, `next_nonce_spec`, `migrate_acc_spec`, `migrate_split_spec`, `add_ok_spec`,
 `sub_ok_spec` and `succ_ok_spec` hold for the Aeneas translation of `rust/sirm-keys-core`, with axioms `propext`,
 `Classical.choice`, `Quot.sound` (the package uses Mathlib). `refinement/check_proofs.sh` checks in CI that
-`KeysCoreProofs.lean` holds no proof placeholder and that each of these ten theorems depends only on those three axioms.
+`KeysCoreProofs.lean` holds no proof placeholder and that each of these eleven theorems depends only on those three axioms.
 The newly extracted `wide_mul` and `wide_add` functions are not yet in this theorem set; their specifications and proofs
 are still pending. Scope is this small core only. Everything else in the Rust code is still tied to the Lean model by
 differential tests (see `docs/TESTING.md`).
@@ -42,7 +42,7 @@ What is here:
 - `refinement/lean`: the Lake package with the translation and the proofs (below); its `lake-manifest.json` is committed,
   so that CI builds the same dependency versions.
 - `refinement/check_proofs.sh`: run from `refinement/lean` after `lake build`; fails on a proof placeholder and on any
-  axiom other than `propext`, `Classical.choice`, `Quot.sound` for the ten theorems above.
+  axiom other than `propext`, `Classical.choice`, `Quot.sound` for the eleven theorems above.
 
 Why this is separate from the main Lean package: the Aeneas Lean backend requires Lean 4.36 and Mathlib, the
 SIRM proofs are on Lean 4.33.1 and the new SIRM files avoid Mathlib. The refinement is therefore a second Lake

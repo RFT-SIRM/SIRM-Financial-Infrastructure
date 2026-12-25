@@ -11,7 +11,7 @@ if grep -n "$W" SirmRefinement/KeysCoreProofs.lean; then
   exit 1
 fi
 
-THEOREMS="count_valid_spec accepts_spec keys_distinct_spec nonce_class_spec next_nonce_spec migrate_acc_spec migrate_split_spec add_ok_spec sub_ok_spec succ_ok_spec"
+THEOREMS="count_valid_spec accepts_spec keys_distinct_spec nonce_class_spec next_nonce_spec migrate_acc_spec migrate_split_spec add_ok_spec sub_ok_spec succ_ok_spec wide_add_spec"
 N=$(echo $THEOREMS | wc -w | tr -d ' ')
 
 {
