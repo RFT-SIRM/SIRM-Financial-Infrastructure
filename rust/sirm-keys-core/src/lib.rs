@@ -1,6 +1,6 @@
 //! The loop-only decision core called by `sirm_codec` for threshold/key checks, nonce decisions,
 //! migration arithmetic, and checked integer operations. Charon/Aeneas extracts this crate to Lean;
-//! ten specifications of the extracted functions are proved in `refinement/lean` and checked in CI
+//! eleven specifications of the extracted functions are proved in `refinement/lean` and checked in CI
 //! (see `refinement/README.md`). The translation is trusted, and the surrounding financial machine
 //! remains covered by differential tests rather than an end-to-end Rust-to-Lean refinement proof.
 //!
