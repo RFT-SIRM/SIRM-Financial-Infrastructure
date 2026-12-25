@@ -478,7 +478,16 @@ theorem wide_add_spec (high low addend : Std.U128) :
   · simp [lift]
   · intro pair hpair
     rcases pair with ⟨nextLow, carry⟩
-    dsimp only
+    change
+      (if carry = true then
+        if high = core.num.U128.MAX then ok none
+        else do
+          let i ← high + 1#u128
+          ok (some (i, nextLow))
+       else ok (some (high, nextLow))) ⦃ r =>
+        (r = none → 2^256 ≤ high.val * 2^128 + low.val + addend.val) ∧
+        (∀ h l, r = some (h, l) →
+          h.val * 2^128 + l.val = high.val * 2^128 + low.val + addend.val) ⦄
     have hpair' : core.num.U128.overflowing_add low addend = (nextLow, carry) := hpair.symm
     have hOverflow :
         (if low.val + addend.val > 340282366920938463463374607431768211455 then
