@@ -6,8 +6,9 @@ Status: **the refinement proofs are built and checked by SIRM** (`lake build` co
 `sub_ok_spec` and `succ_ok_spec` hold for the Aeneas translation of `rust/sirm-keys-core`, with axioms `propext`,
 `Classical.choice`, `Quot.sound` (the package uses Mathlib). `refinement/check_proofs.sh` checks in CI that
 `KeysCoreProofs.lean` holds no proof placeholder and that each of these ten theorems depends only on those three axioms.
-Scope is this small core only. Everything else in the Rust code is still tied to the Lean model by differential
-tests (see `docs/TESTING.md`).
+The newly extracted `wide_mul` and `wide_add` functions are not yet in this theorem set; their specifications and proofs
+are still pending. Scope is this small core only. Everything else in the Rust code is still tied to the Lean model by
+differential tests (see `docs/TESTING.md`).
 
 Limits: (1) the Aeneas translation is trusted (Charon and Aeneas are not verified here); (2) the specifications are
 stated in this package (`total`, `Distinct`, `kk`) in the shape of `SIRM/ThresholdAuth.lean` (`validIndices` length,
@@ -25,15 +26,18 @@ What is here:
 
 - `rust/sirm-keys-core`: the decision core written with plain loops (no closures, iterators or collections), which
   Charon can extract: `keys_distinct`, `count_valid` and `accepts` (the threshold decision), the nonce decision
-  (`nonce_class`, `next_nonce`, `succ_ok`), the migration arithmetic (`migrate_acc`, `migrate_split`) and the checked
-  `u128` addition and subtraction (`add_ok`, `sub_ok`). It has unit tests, which run in the Rust CI job.
+  (`nonce_class`, `next_nonce`, `succ_ok`), the migration arithmetic (`migrate_acc`, `migrate_split`), the checked
+  `u128` addition and subtraction (`add_ok`, `sub_ok`), and the exact two-word operations (`wide_mul`, `wide_add`).
+  The wide operations are extracted but their Lean specifications are not yet proved. The crate has unit tests, which
+  run in the Rust CI job.
 - Where `sirm_codec` calls it (`rust/sirm-codec/src`): `keys.rs` (`keys_distinct`, `accepts`), `ledger.rs` and `fees.rs`
   (checked sums and differences), `envelope.rs`, `machine.rs`, `receipt.rs` and `timelock.rs` (nonce successor and checked
   sums), `migration.rs` (`migrate_acc`, `migrate_split`, checked sums, nonce successor) and `integrated.rs` (the nonce
   decision `nonce_class`, the migration arithmetic, checked sums, and `sub_ok` for the four balance checks of the
   validation: transfer between different accounts, burn, escrow open and migrate).
 - `refinement/run_extraction.sh`: runs Charon and Aeneas on that crate and writes the Lean translation to
-  `refinement/generated/` (not committed).
+  `refinement/generated/` (CI scratch output). The corresponding checked-in file is
+  `refinement/lean/SirmRefinement/SirmKeysCore.lean`; CI requires it to match the generated translation exactly.
 - `refinement/lean`: the Lake package with the translation and the proofs (below); its `lake-manifest.json` is committed,
   so that CI builds the same dependency versions.
 - `refinement/check_proofs.sh`: run from `refinement/lean` after `lake build`; fails on a proof placeholder and on any
@@ -48,7 +52,8 @@ that runs `lake build` and `refinement/check_proofs.sh`.
 
 1. `git clone https://github.com/AeneasVerif/aeneas ~/aeneas && cd ~/aeneas && make setup-charon && make`
 2. From the repository root: `AENEAS_DIR=~/aeneas ./refinement/run_extraction.sh`
-3. Copy `refinement/generated/SirmKeysCore.lean` to `refinement/lean/SirmRefinement/SirmKeysCore.lean`, then run
+3. After changing the Rust core, refresh the checked-in `refinement/lean/SirmRefinement/SirmKeysCore.lean` from
+   `refinement/generated/SirmKeysCore.lean`, then run
    `lake build` in `refinement/lean` and `bash ../check_proofs.sh`. A new core function needs its translation copied this
    way, a specification in `SirmRefinement/KeysCoreProofs.lean` and its name in the list of `refinement/check_proofs.sh`,
    so that CI checks its axioms.
