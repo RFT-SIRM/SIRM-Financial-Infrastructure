@@ -4,15 +4,19 @@ import SirmRefinement.SirmKeysCore
 /-!
 # Refinement of `sirm-keys-core` (Rust) against the model of `SIRM/ThresholdAuth.lean`
 
-`SirmKeysCore.lean` is the Aeneas translation of `rust/sirm-keys-core/src/lib.rs` (do not edit it; regenerate
-with `refinement/run_extraction.sh`). Here the translated functions are proved to do what the Lean model says:
+`SirmKeysCore.lean` is the generated Aeneas translation of `rust/sirm-keys-core/src/lib.rs`.
+Regenerate it with `refinement/run_extraction.sh`; do not edit the generated translation by hand.
 
-* `count_valid_spec`: the result is the number of `true` entries (no overflow);
-* `accepts_spec`: the decision is `0 < k ∧ k ≤ number of true entries` (`thresholdAccepts`);
-* `keys_distinct_spec`: the result is `true` exactly when no two indices carry the same key value
-  (`KeysDistinct`).
+The refinement package currently proves and audits eleven specifications:
+`count_valid_spec`, `accepts_spec`, `keys_distinct_spec`, `nonce_class_spec`, `next_nonce_spec`,
+`migrate_acc_spec`, `migrate_split_spec`, `add_ok_spec`, `sub_ok_spec`, `succ_ok_spec`, and
+`wide_add_spec`. CI builds the package and checks that these theorems contain no proof placeholders and
+depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
-Status: first draft, to be completed by iterating with `lake build` (it has not been compiled yet).
+`wide_add_spec` proves exact output halves when the result fits and the 257-bit lower bound when the
+operation returns `none`. The extracted `wide_mul` operation is covered by Rust tests and fixed
+arbitrary-precision vectors; its Lean specification and proof remain open. This is not an end-to-end
+Rust-to-Lean refinement proof of the surrounding financial machine.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow
@@ -463,6 +467,89 @@ theorem succ_ok_spec (x : Std.U64) :
     have := Option.some.inj h
     subst this
     first | simpa using hi | (simp at hi; omega)
+
+
+/-- The two-word addition either rejects a 257-bit result or returns its exact high and low halves. -/
+theorem wide_add_spec (high low addend : Std.U128) :
+    wide_add high low addend ⦃ r =>
+      (r = none → 2^256 ≤ high.val * 2^128 + low.val + addend.val) ∧
+      (∀ h l, r = some (h, l) →
+        h.val * 2^128 + l.val = high.val * 2^128 + low.val + addend.val) ⦄ := by
+  have hHigh : high.val ≤ 340282366920938463463374607431768211455 := by scalar_tac
+  unfold wide_add
+  apply WP.spec_bind
+    (Pₘ := fun pair => pair = core.num.U128.overflowing_add low addend)
+  · simp [lift]
+  · intro pair hpair
+    rcases pair with ⟨nextLow, carry⟩
+    change
+      (if carry = true then
+        if high = core.num.U128.MAX then ok none
+        else do
+          let i ← high + 1#u128
+          ok (some (i, nextLow))
+       else ok (some (high, nextLow))) ⦃ r =>
+        (r = none → 2^256 ≤ high.val * 2^128 + low.val + addend.val) ∧
+        (∀ h l, r = some (h, l) →
+          h.val * 2^128 + l.val = high.val * 2^128 + low.val + addend.val) ⦄
+    have hpair' : core.num.U128.overflowing_add low addend = (nextLow, carry) := hpair.symm
+    have hOverflow :
+        (if low.val + addend.val > 340282366920938463463374607431768211455 then
+          nextLow.val + 340282366920938463463374607431768211456 = low.val + addend.val ∧ carry = true
+        else
+          nextLow.val = low.val + addend.val ∧ carry = false) := by
+      simpa [hpair', U128.max_eq, U128.size_eq] using
+        (core.num.U128.overflowing_add_eq low addend)
+    by_cases hsum : low.val + addend.val > 340282366920938463463374607431768211455
+    · rw [if_pos hsum] at hOverflow
+      have hLowCarry := hOverflow.1
+      have hCarry : carry = true := hOverflow.2
+      rw [if_pos hCarry]
+      by_cases hmax : high = core.num.U128.MAX
+      · rw [if_pos hmax]
+        simp only [WP.spec_ok]
+        refine ⟨?_, ?_⟩
+        · intro _
+          have hHighVal : high.val = 340282366920938463463374607431768211455 :=
+            (UScalar.eq_equiv high core.num.U128.MAX).mp hmax
+          omega
+        · intro h l hnone
+          simp at hnone
+      · rw [if_neg hmax]
+        have hHighLt : high.val < 340282366920938463463374607431768211455 := by
+          by_contra hnot
+          have hEqVal : high.val = 340282366920938463463374607431768211455 := by omega
+          have hEq : high = core.num.U128.MAX :=
+            (UScalar.eq_equiv high core.num.U128.MAX).mpr (by simpa [core.num.U128.MAX, U128.rMax] using hEqVal)
+          exact hmax hEq
+        have hInc : high.val + 1 ≤ 340282366920938463463374607431768211455 := by omega
+        apply WP.spec_bind
+          (U128.add_spec (x := high) (y := 1#u128) (by simpa [U128.max_eq] using hInc))
+        intro hi hhi
+        simp only [WP.spec_ok]
+        have hhi : hi.val = high.val + 1 := by simpa using hhi
+        refine ⟨?_, ?_⟩
+        · intro hnone
+          simp at hnone
+        · intro h l hresult
+          have hpair : (hi, nextLow) = (h, l) := Option.some.inj hresult
+          rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
+          rw [hhi]
+          omega
+    · rw [if_neg hsum] at hOverflow
+      have hLowNoCarry := hOverflow.1
+      have hCarry : carry = false := hOverflow.2
+      have hNotCarry : ¬ carry = true := by simp [hCarry]
+      rw [if_neg hNotCarry]
+      simp only [WP.spec_ok]
+      refine ⟨?_, ?_⟩
+      · intro hnone
+        simp at hnone
+      · intro h l hresult
+        have hpair : (high, nextLow) = (h, l) := Option.some.inj hresult
+        rcases Prod.mk.inj hpair with ⟨rfl, rfl⟩
+        rw [hLowNoCarry]
+        ring
 
 
 end sirm_keys_core
