@@ -105,7 +105,7 @@ jobs:
           mkdir -p "$AENEAS_DIR/bin" "$AENEAS_DIR/charon/bin"
           ln -s "$aeneas_path/bin/aeneas" "$AENEAS_DIR/bin/aeneas"
           ln -s "$aeneas_path/bin/charon" "$AENEAS_DIR/charon/bin/charon"
-          ./refinement/run_extraction.sh
+          bash ./refinement/run_extraction.sh
           generated="refinement/generated/SirmKeysCore.lean"
           grep -q "def wide_mul" "$generated"
           grep -q "def wide_add" "$generated"
