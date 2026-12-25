@@ -36,8 +36,9 @@ What is here:
   decision `nonce_class`, the migration arithmetic, checked sums, and `sub_ok` for the four balance checks of the
   validation: transfer between different accounts, burn, escrow open and migrate).
 - `refinement/run_extraction.sh`: runs Charon and Aeneas on that crate and writes the Lean translation to
-  `refinement/generated/` (CI scratch output). The corresponding checked-in file is
-  `refinement/lean/SirmRefinement/SirmKeysCore.lean`; CI requires it to match the generated translation exactly.
+  `refinement/generated/` (not committed). The refinement CI job copies this fresh output over
+  `refinement/lean/SirmRefinement/SirmKeysCore.lean` before compiling the proofs; local builds should do the same
+  after changing the Rust core.
 - `refinement/lean`: the Lake package with the translation and the proofs (below); its `lake-manifest.json` is committed,
   so that CI builds the same dependency versions.
 - `refinement/check_proofs.sh`: run from `refinement/lean` after `lake build`; fails on a proof placeholder and on any

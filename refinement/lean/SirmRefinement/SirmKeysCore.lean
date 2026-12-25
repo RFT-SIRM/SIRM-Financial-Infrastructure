@@ -21,34 +21,34 @@ set_option maxRecDepth 2048
 namespace sirm_keys_core
 
 /-- [sirm_keys_core::Key]
-    Source: 'src/lib.rs', lines 11:0-14:1
+    Source: 'src/lib.rs', lines 10:0-13:1
     Visibility: public -/
 structure Key where
   suite : Std.U16
   key : Std.U64
 
 /-- [sirm_keys_core::{impl core::clone::Clone for sirm_keys_core::Key}::clone]:
-    Source: 'src/lib.rs', lines 10:9-10:14
+    Source: 'src/lib.rs', lines 9:9-9:14
     Visibility: public -/
 def Key.Insts.CoreCloneClone.clone (self : Key) : Result Key := do
   ok self
 
 /-- Trait implementation: [sirm_keys_core::{impl core::clone::Clone for sirm_keys_core::Key}]
-    Source: 'src/lib.rs', lines 10:9-10:14 -/
+    Source: 'src/lib.rs', lines 9:9-9:14 -/
 @[reducible]
 def Key.Insts.CoreCloneClone : core.clone.Clone Key := {
   clone := Key.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [sirm_keys_core::{impl core::marker::Copy for sirm_keys_core::Key}]
-    Source: 'src/lib.rs', lines 10:16-10:20 -/
+    Source: 'src/lib.rs', lines 9:16-9:20 -/
 @[reducible]
 def Key.Insts.CoreMarkerCopy : core.marker.Copy Key := {
   cloneInst := Key.Insts.CoreCloneClone
 }
 
 /-- [sirm_keys_core::keys_distinct]: loop body 1:
-    Source: 'src/lib.rs', lines 23:8-28:9
+    Source: 'src/lib.rs', lines 22:8-27:9
     Visibility: public -/
 @[rust_loop_body]
 def keys_distinct_loop0_loop0.body
@@ -68,7 +68,7 @@ def keys_distinct_loop0_loop0.body
   else ok (done distinct)
 
 /-- [sirm_keys_core::keys_distinct]: loop 1:
-    Source: 'src/lib.rs', lines 23:8-28:9
+    Source: 'src/lib.rs', lines 22:8-27:9
     Visibility: public -/
 @[rust_loop]
 def keys_distinct_loop0_loop0
@@ -80,12 +80,12 @@ def keys_distinct_loop0_loop0
     (distinct, j)
 
 /-- [sirm_keys_core::keys_distinct]: loop body 0:
-    Source: 'src/lib.rs', lines 21:4-30:5
+    Source: 'src/lib.rs', lines 20:4-29:5
     Visibility: public -/
 @[rust_loop_body]
 def keys_distinct_loop0.body
   (keys : Slice Key) (distinct : Bool) (i : Std.Usize) :
-  Result (ControlFlow (Bool, Std.Usize) H.Bool)
+  Result (ControlFlow (Bool × Std.Usize) Bool)
   := do
   let i1 := Slice.len keys
   if i < i1
@@ -97,7 +97,7 @@ def keys_distinct_loop0.body
   else ok (done distinct)
 
 /-- [sirm_keys_core::keys_distinct]: loop 0:
-    Source: 'src/lib.rs', lines 21:4-30:5
+    Source: 'src/lib.rs', lines 20:4-29:5
     Visibility: public -/
 @[rust_loop]
 def keys_distinct_loop0
@@ -106,27 +106,34 @@ def keys_distinct_loop0
     (fun (distinct1, i1) => keys_distinct_loop0.body keys distinct1 i1)
     (distinct, i)
 
+/-- [sirm_keys_core::keys_distinct]:
+    Source: 'src/lib.rs', lines 16:0-31:1
+    Visibility: public -/
+@[reducible]
+def keys_distinct (keys : Slice Key) : Result Bool := do
+  keys_distinct_loop0 keys true 0#usize
+
 /-- [sirm_keys_core::count_valid]: loop body 0:
-    Source: 'src/lib.rs', lines 38:4-43:5
+    Source: 'src/lib.rs', lines 37:4-42:5
     Visibility: public -/
 @[rust_loop_body]
 def count_valid_loop.body
   (valid : Slice Bool) (n : Std.Usize) (i : Std.Usize) :
-  Result (ControlFlow (Std.Usize, Std.Usize) Std.Usize)
+  Result (ControlFlow (Std.Usize × Std.Usize) Std.Usize)
   := do
   let i1 := Slice.len valid
   if i < i1
   then
     let b ← Slice.index_usize valid i
     let n1 ← if b
-              then n + 1#usize
-              else ok n
+               then n + 1#usize
+               else ok n
     let i2 ← i + 1#usize
     ok (cont (n1, i2))
   else ok (done n)
 
 /-- [sirm_keys_core::count_valid]: loop 0:
-    Source: 'src/lib.rs', lines 38:4-43:5
+    Source: 'src/lib.rs', lines 37:4-42:5
     Visibility: public -/
 @[rust_loop]
 def count_valid_loop
@@ -136,24 +143,23 @@ def count_valid_loop
     (n, i)
 
 /-- [sirm_keys_core::count_valid]:
-    Source: 'src/lib.rs', lines 35:0-45:1
+    Source: 'src/lib.rs', lines 34:0-44:1
     Visibility: public -/
 @[reducible]
 def count_valid (valid : Slice Bool) : Result Std.Usize := do
   count_valid_loop valid 0#usize 0#usize
 
 /-- [sirm_keys_core::accepts]:
-    Source: 'src/lib.rs', lines 48:0-50:1
+    Source: 'src/lib.rs', lines 47:0-49:1
     Visibility: public -/
 def accepts (valid : Slice Bool) (k : Std.Usize) : Result Bool := do
   if k > 0#usize
-  then
-    let i ← count_valid valid
-    ok (k <= i)
+  then let i ← count_valid valid
+       ok (k <= i)
   else ok false
 
 /-- [sirm_keys_core::NonceClass]
-    Source: 'src/lib.rs', lines 54:0-61:1
+    Source: 'src/lib.rs', lines 53:0-60:1
     Visibility: public -/
 @[discriminant isize]
 inductive NonceClass where
@@ -162,28 +168,35 @@ inductive NonceClass where
 | Proceed : NonceClass
 
 /-- [sirm_keys_core::{impl core::clone::Clone for sirm_keys_core::NonceClass}::clone]:
-    Source: 'src/lib.rs', lines 53:9-53:14
+    Source: 'src/lib.rs', lines 52:9-52:14
     Visibility: public -/
 def NonceClass.Insts.CoreCloneClone.clone
   (self : NonceClass) : Result NonceClass := do
   ok self
 
 /-- Trait implementation: [sirm_keys_core::{impl core::clone::Clone for sirm_keys_core::NonceClass}]
-    Source: 'src/lib.rs', lines 53:9-53:14 -/
+    Source: 'src/lib.rs', lines 52:9-52:14 -/
+@[reducible]
+def NonceClass.Insts.CoreCloneClone : core.clone.Clone NonceClass := {
+  clone := NonceClass.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [sirm_keys_core::{impl core::marker::Copy for sirm_keys_core::NonceClass}]
+    Source: 'src/lib.rs', lines 52:16-52:20 -/
 @[reducible]
 def NonceClass.Insts.CoreMarkerCopy : core.marker.Copy NonceClass := {
   cloneInst := NonceClass.Insts.CoreCloneClone
 }
 
-/-- Trait implementation: [sirm_keys_core:{impl core::marker::StructuralPartialEq for sirm_keys_core::NonceClass}]
-    Source: 'src/lib.rs', lines 53:22-53:31 -/
+/-- Trait implementation: [sirm_keys_core::{impl core::marker::StructuralPartialEq for sirm_keys_core::NonceClass}]
+    Source: 'src/lib.rs', lines 52:22-52:31 -/
 @[reducible]
 def NonceClass.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq NonceClass := {
 }
 
 /-- [sirm_keys_core::{impl core::cmp::PartialEq<sirm_keys_core::NonceClass> for sirm_keys_core::NonceClass}::eq]:
-    Source: 'src/lib.rs', lines 53:22-53:31
+    Source: 'src/lib.rs', lines 52:22-52:31
     Visibility: public -/
 def NonceClass.Insts.CoreCmpPartialEqNonceClass.eq
   (self : NonceClass) (other : NonceClass) : Result Bool := do
@@ -192,19 +205,22 @@ def NonceClass.Insts.CoreCmpPartialEqNonceClass.eq
   ok (self1 = other1)
 
 /-- Trait implementation: [sirm_keys_core::{impl core::cmp::PartialEq<sirm_keys_core::NonceClass> for sirm_keys_core::NonceClass}]
-    Source: 'src/lib.rs', lines 53:22-53:31 -/
+    Source: 'src/lib.rs', lines 52:22-52:31 -/
 @[reducible]
-def NonceClass.Insts.CoreCmpPartialEqNonceClassEdVisSomething
+def NonceClass.Insts.CoreCmpPartialEqNonceClass : core.cmp.PartialEq NonceClass
+  NonceClass := {
+  eq := NonceClass.Insts.CoreCmpPartialEqNonceClass.eq
+}
 
 /-- Trait implementation: [sirm_keys_core::{impl core::cmp::Eq for sirm_keys_core::NonceClass}]
-    Source: 'src/lib.rs', lines 53:33-53:35 -/
+    Source: 'src/lib.rs', lines 52:33-52:35 -/
 @[reducible]
 def NonceClass.Insts.CoreCmpEq : core.cmp.Eq NonceClass := {
   partialEqInst := NonceClass.Insts.CoreCmpPartialEqNonceClass
 }
 
 /-- [sirm_keys_core::{impl core::fmt::Debug for sirm_keys_core::NonceClass}::fmt]:
-    Source: 'src/lib.rs', lines 53:37-53:42
+    Source: 'src/lib.rs', lines 52:37-52:42
     Visibility: public -/
 def NonceClass.Insts.CoreFmtDebug.fmt
   (self : NonceClass) (f : core.fmt.Formatter) :
@@ -216,14 +232,14 @@ def NonceClass.Insts.CoreFmtDebug.fmt
   | NonceClass.Proceed => core.fmt.Formatter.write_str f (toStr "Proceed")
 
 /-- Trait implementation: [sirm_keys_core::{impl core::fmt::Debug for sirm_keys_core::NonceClass}]
-    Source: 'src/lib.rs', lines 53:37-53:42 -/
+    Source: 'src/lib.rs', lines 52:37-52:42 -/
 @[reducible]
 def NonceClass.Insts.CoreFmtDebug : core.fmt.Debug NonceClass := {
   fmt := NonceClass.Insts.CoreFmtDebug.fmt
 }
 
 /-- [sirm_keys_core::nonce_class]:
-    Source: 'src/lib.rs', lines 65:0-75:1
+    Source: 'src/lib.rs', lines 64:0-74:1
     Visibility: public -/
 def nonce_class
   (request : Std.U64) (expected : Std.U64) : Result NonceClass := do
@@ -238,13 +254,13 @@ def nonce_class
       else ok NonceClass.Proceed
 
 /-- [sirm_keys_core::next_nonce]:
-    Source: 'src/lib.rs', lines 78:0-80:1
+    Source: 'src/lib.rs', lines 77:0-79:1
     Visibility: public -/
 def next_nonce (expected : Std.U64) : Result Std.U64 := do
   expected + 1#u64
 
 /-- [sirm_keys_core::migrate_acc]:
-    Source: 'src/lib.rs', lines 84:0-95:1
+    Source: 'src/lib.rs', lines 83:0-94:1
     Visibility: public -/
 def migrate_acc
   (amount : Std.U128) (num : Std.U128) (dust : Std.U128) :
@@ -271,7 +287,7 @@ def migrate_acc
          ok (some i1)
 
 /-- [sirm_keys_core::add_ok]:
-    Source: 'src/lib.rs', lines 98:0-104:1
+    Source: 'src/lib.rs', lines 97:0-103:1
     Visibility: public -/
 def add_ok (a : Std.U128) (b : Std.U128) : Result (Option Std.U128) := do
   let i ← core.num.U128.MAX - b
@@ -281,7 +297,7 @@ def add_ok (a : Std.U128) (b : Std.U128) : Result (Option Std.U128) := do
        ok (some i1)
 
 /-- [sirm_keys_core::sub_ok]:
-    Source: 'src/lib.rs', lines 107:0-113:1
+    Source: 'src/lib.rs', lines 106:0-112:1
     Visibility: public -/
 def sub_ok (a : Std.U128) (b : Std.U128) : Result (Option Std.U128) := do
   if b > a
@@ -290,7 +306,7 @@ def sub_ok (a : Std.U128) (b : Std.U128) : Result (Option Std.U128) := do
        ok (some i)
 
 /-- [sirm_keys_core::succ_ok]:
-    Source: 'src/lib.rs', lines 116:0-122:1
+    Source: 'src/lib.rs', lines 115:0-121:1
     Visibility: public -/
 def succ_ok (x : Std.U64) : Result (Option Std.U64) := do
   if x = core.num.U64.MAX
@@ -299,64 +315,12 @@ def succ_ok (x : Std.U64) : Result (Option Std.U64) := do
        ok (some i)
 
 /-- [sirm_keys_core::migrate_split]:
-    Source: 'src/lib.rs', lines 125:0-127:1
+    Source: 'src/lib.rs', lines 124:0-126:1
     Visibility: public -/
 def migrate_split
   (acc : Std.U128) (den : Std.U128) : Result (Std.U128 × Std.U128) := do
   let i ← acc / den
   let i1 ← acc % den
   ok (i, i1)
-
-/-- [sirm_keys_core::wide_mul::BASE]
-    Source: 'src/lib.rs', lines 133:4-133:35 -/
-@[global_simps, irreducible]
-def wide_mul.BASE : Result Std.U128 := 1#u128 <<< 64#i32
-
-/-- [sirm_keys_core::wide_mul]:
-    Source: 'src/lib.rs', lines 132:0-159:1
-    Visibility: public -/
-def wide_mul
-  (a : Std.U128) (b : Std.U128) : Result (Std.U128 × Std.U128) := do
-  let i ← wide_mul.BASE
-  let a0 ← a % i
-  let a1 ← a / i
-  let b0 ← b % i
-  let b1 ← b / i
-  let p00 ← a0 * b0
-  let p01 ← a0 * b1
-  let p10 ← a1 * b0
-  let p11 ← a1 * b1
-  let q00 ← p00 / i
-  let r00 ← p00 % i
-  let q01 ← p01 / i
-  let r01 ← p01 % i
-  let q10 ← p10 / i
-  let r10 ← p10 % i
-  let i1 ← q00 + r01
-  let middle ← i1 + r10
-  let middle_high ← middle / i
-  let middle_low ← middle % i
-  let i2 ← middle_low * i
-  let low ← r00 + i2
-  let i3 ← p11 + q01
-  let i4 ← i3 + q10
-  let high ← i4 + middle_high
-  ok (high, low)
-
-/-- [sirm_keys_core::wide_add]:
-    Source: 'src/lib.rs', lines 162:0-173:1
-    Visibility: public -/
-def wide_add
-  (high : Std.U128) (low : Std.U128) (addend : Std.U128) :
-  Result (Option (Std.U128 × Std.U128))
-  := do
-  let (next_low, carry) ← lift (core.num.U128.overflowing_add low addend)
-  if carry
-  then
-    if high = core.num.U128.MAX
-    then ok none
-    else let i ← high + 1#u128
-         ok (some (i, next_low))
-  else ok (some (high, next_low))
 
 end sirm_keys_core
