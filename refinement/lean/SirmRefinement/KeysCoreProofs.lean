@@ -4,15 +4,19 @@ import SirmRefinement.SirmKeysCore
 /-!
 # Refinement of `sirm-keys-core` (Rust) against the model of `SIRM/ThresholdAuth.lean`
 
-`SirmKeysCore.lean` is the Aeneas translation of `rust/sirm-keys-core/src/lib.rs` (do not edit it; regenerate
-with `refinement/run_extraction.sh`). Here the translated functions are proved to do what the Lean model says:
+`SirmKeysCore.lean` is the generated Aeneas translation of `rust/sirm-keys-core/src/lib.rs`.
+Regenerate it with `refinement/run_extraction.sh`; do not edit the generated translation by hand.
 
-* `count_valid_spec`: the result is the number of `true` entries (no overflow);
-* `accepts_spec`: the decision is `0 < k ∧ k ≤ number of true entries` (`thresholdAccepts`);
-* `keys_distinct_spec`: the result is `true` exactly when no two indices carry the same key value
-  (`KeysDistinct`).
+The refinement package currently proves and audits eleven specifications:
+`count_valid_spec`, `accepts_spec`, `keys_distinct_spec`, `nonce_class_spec`, `next_nonce_spec`,
+`migrate_acc_spec`, `migrate_split_spec`, `add_ok_spec`, `sub_ok_spec`, `succ_ok_spec`, and
+`wide_add_spec`. CI builds the package and checks that these theorems contain no proof placeholders and
+depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
-Status: first draft, to be completed by iterating with `lake build` (it has not been compiled yet).
+`wide_add_spec` proves exact output halves when the result fits and the 257-bit lower bound when the
+operation returns `none`. The extracted `wide_mul` operation is covered by Rust tests and fixed
+arbitrary-precision vectors; its Lean specification and proof remain open. This is not an end-to-end
+Rust-to-Lean refinement proof of the surrounding financial machine.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow
