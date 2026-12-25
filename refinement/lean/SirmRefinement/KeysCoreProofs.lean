@@ -516,7 +516,7 @@ theorem wide_add_spec (high low addend : Std.U128) :
           by_contra hnot
           have hEqVal : high.val = 340282366920938463463374607431768211455 := by omega
           have hEq : high = core.num.U128.MAX :=
-            (UScalar.eq_equiv high core.num.U128.MAX).mpr (by simpa [U128.max_eq] using hEqVal)
+            (UScalar.eq_equiv high core.num.U128.MAX).mpr (by simpa [core.num.U128.MAX, U128.rMax] using hEqVal)
           exact hmax hEq
         have hInc : high.val + 1 ≤ 340282366920938463463374607431768211455 := by omega
         apply WP.spec_bind
